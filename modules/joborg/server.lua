@@ -64,6 +64,21 @@ local function int(value, fallback)
     return math.floor(number)
 end
 
+-- created_at / joined_at in unix seconds whatever the column is: oxmysql hands a TIMESTAMP
+-- back in milliseconds (a job set up with time = "timestamp").
+local function secondsOf(value)
+    local number = int(value)
+
+    if number > 100000000000 then return math.floor(number / 1000) end
+
+    return number
+end
+
+-- The placeholder a created_at / joined_at value is written with.
+local function stampMark()
+    return job and job.timestamp and "FROM_UNIXTIME(?)" or "?"
+end
+
 local function clamp(value, low, high)
     return math.max(low, math.min(high, value))
 end
@@ -1329,7 +1344,7 @@ local function memberView(org, row, ctx)
         face        = ctx.faces[row.identifier] or false,
         is_self     = row.identifier == ctx.viewer,
         owner       = row.identifier == org.owner_identifier,
-        joined_at   = int(row.joined_at),
+        joined_at   = secondsOf(row.joined_at),
         last_active = isOnline and os.time() or int(row.last_active),
         [unit]      = int(row.total_jobs),
         earnings    = int(row.total_earnings),
@@ -1473,7 +1488,7 @@ local function orgView(org, viewer)
         description      = org.description or "",
         access           = joborg.ACCESS[org.access_mode] and org.access_mode or "open",
         owner            = { id = ownerId, name = org.owner_name or "" },
-        created_at       = int(org.created_at),
+        created_at       = secondsOf(org.created_at),
 
         level            = info.level,
         max_level        = info.max_level,
@@ -1664,7 +1679,7 @@ local function admit(identifier, org, name)
     if memberCount(org.id) >= perks.members then return fail("orgerr_full") end
 
     local now = os.time()
-    local ok, id = pcall(insert, "INSERT INTO {members} (org_id, identifier, name, role_id, joined_at, last_active) VALUES (?, ?, ?, ?, ?, ?)",
+    local ok, id = pcall(insert, ("INSERT INTO {members} (org_id, identifier, name, role_id, joined_at, last_active) VALUES (?, ?, ?, ?, %s, ?)"):format(stampMark()),
         { org.id, identifier, tostring(name or ""):sub(1, 100), defaultRole().id, now, now })
 
     forget(identifier)
@@ -1864,12 +1879,12 @@ actions.org_create = function(ctx, body)
                 INSERT INTO {orgs} (slug, name, description, owner_identifier, owner_name, access_mode, driver_split,
                     split_changed_at, experience, upgrade_tier, balance, total_earnings, total_jobs, totals,
                     challenge_progress, challenges_reset_at, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 1, 0, 0, 0, '{}', '{}', ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 1, 0, 0, 0, '{}', '{}', ?, ]] .. stampMark() .. [[)
             ]], { freeSlug(name), name, description, ctx.identifier, founder, access, split, today(), now })
 
             if not orgId then error("the company row was not written") end
 
-            local memberId = insert("INSERT INTO {members} (org_id, identifier, name, role_id, joined_at, last_active) VALUES (?, ?, ?, ?, ?, ?)",
+            local memberId = insert(("INSERT INTO {members} (org_id, identifier, name, role_id, joined_at, last_active) VALUES (?, ?, ?, ?, %s, ?)"):format(stampMark()),
                 { orgId, ctx.identifier, founder, ownerRole().id, now, now })
 
             if not memberId then error("the owner's member row was not written") end
@@ -3050,6 +3065,9 @@ function joborg.setup(opts)
         roles  = type(opts.roles) == "table" and #opts.roles > 0 and opts.roles or joborg.ROLES,
         fleet  = opts.fleet == true,
         pages  = type(opts.pages) == "table" and opts.pages or {},
+        -- time = "timestamp": created_at / joined_at are the job's own TIMESTAMP columns
+        -- (taxi's tables), written with FROM_UNIXTIME. Off: INT unix seconds, as created here.
+        timestamp = opts.time == "timestamp",
     }
 
     if type(opts.text) == "function" then joborg.textFn = opts.text end

@@ -17,29 +17,52 @@ RegisterNUICallback("settings_position_preview", function(data, cb)
     cb({ ok = open })
 end)
 
+-- The pause menu kept shut while any gg_lib UI is up, and after the last one closes until Esc (or P) is
+-- let go and PAUSE_GRACE_MS on: the Esc that closes a UI never opens the pause menu too (Sag, 2026-11-25,
+-- S230: "if they hit escape to close out, it doesn't automatically open the pause menu").
 GG_PAUSE_GUARD = GG_PAUSE_GUARD or { holders = 0 }
+
+local PAUSE_KEYS = { 199, 200 } -- INPUT_FRONTEND_PAUSE (P, Esc), INPUT_FRONTEND_PAUSE_ALTERNATE (Esc)
+local PAUSE_GRACE_MS = 400
 
 function GG_PAUSE_GUARD.acquire()
     GG_PAUSE_GUARD.holders = GG_PAUSE_GUARD.holders + 1
 
-    if GG_PAUSE_GUARD.holders > 1 then return end
+    if GG_PAUSE_GUARD.running then return end
+
+    GG_PAUSE_GUARD.running = true
 
     CreateThread(function()
-        while GG_PAUSE_GUARD.holders > 0 do
-            DisableControlAction(0, 199, true)
-            DisableControlAction(0, 200, true)
+        local quiet = 0
+
+        while true do
+            local now = GetGameTimer()
+
+            for _, control in ipairs(PAUSE_KEYS) do
+                DisableControlAction(0, control, true)
+
+                if IsDisabledControlPressed(0, control) or IsDisabledControlJustReleased(0, control) then
+                    quiet = now + PAUSE_GRACE_MS
+                end
+            end
 
             if IsPauseMenuActive() then
                 SetFrontendActive(false)
             end
 
+            if GG_PAUSE_GUARD.holders <= 0 and now >= math.max(quiet, GG_PAUSE_GUARD.after or 0) then break end
+
             Wait(0)
         end
+
+        GG_PAUSE_GUARD.running = false
     end)
 end
 
 function GG_PAUSE_GUARD.release()
     GG_PAUSE_GUARD.holders = math.max(0, GG_PAUSE_GUARD.holders - 1)
+
+    if GG_PAUSE_GUARD.holders == 0 then GG_PAUSE_GUARD.after = GetGameTimer() + PAUSE_GRACE_MS end
 end
 
 RegisterNetEvent("gg_lib:settings:access", function(data)
@@ -533,7 +556,7 @@ local function runTest(id)
             id    = "gg_lib_bridge_test",
             title = "gg_lib",
         }, {
-            { title = "Context menus are wired up", description = "Close this to return to the editor", icon = "plug" },
+            { title = "Menus are wired up", description = "Close this to return to the editor", icon = "plug" },
         })
 
         Wait(400)

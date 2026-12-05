@@ -159,6 +159,14 @@ gg.inventory.hasItem('radio', 1, { serial = s })
 -- other inventories call back straight away.
 gg.inventory.useItem(data, function(data) end)
 gg.inventory.getImageDirectory()
+-- The weapon in the player's hand, for a scene that needs the hands: the one the
+-- inventory equipped ({ slot, name, hash }, nil when it equipped none), put away
+-- with no animation of its own (ox puts its weapon back every frame, so
+-- SetCurrentPedWeapon alone does nothing there), then drawn again from its slot.
+-- ox_inventory only so far; the others answer nil / the native / false.
+local weapon = gg.inventory.currentWeapon()
+gg.inventory.disarm()
+gg.inventory.useSlot(weapon.slot)
 ```
 
 Never call an inventory's exports from a resource: what an inventory has no
@@ -177,36 +185,6 @@ gg.items.image('water')    -- honours the icon path override in the Items tool
 gg.items.exists('plastic') -- validate a config value
 gg.items.list()            -- sorted, for pickers
 ```
-
-### wasabi_inventory
-
-Wasabi's manifest provides `ox_inventory` and answers the exports it supports, so
-`GetResourceState('ox_inventory')` can report started on a Wasabi server, and the
-ox bridge would then point every picture at a folder that is not there. So it has
-its own entry above ox_inventory, and every call goes to `exports.wasabi_inventory`.
-
-Pictures load from `wasabi_inventory/ui/images/` with no setup: `client.image` on
-the item picks the file, `<item>.png` otherwise, and a full `https://` or `nui://`
-`ImagePath` in `config/client/config.lua` replaces the folder. Icon Path in the
-Items tool still wins over all of it.
-
-`registerUsable` is the inventory's own `registerUsableItem`, and the row comes
-from `context.slot`. `onSwap` works as it does on ox_inventory. A use has already
-gone through when a script hears of it, so `useItem` calls back straight away, and
-it drops the second arrival of one press (an item with a `client.export` as well
-as a registered use).
-`RemoveItem` documents no `strict` option, so a metadata removal goes by the slot
-`_common` found. Item definitions follow ox_inventory's schema in `data/items.lua`,
-but `consume` defaults to zero, even with a `client.usetime` or `server.export`.
-
-Written from the [exports][wasabi-exports], [items][wasabi-items] and
-[configuration][wasabi-config] pages, and not yet run on the real inventory.
-
-[wasabi-exports]: https://docs.wasabiscripts.com/core-ui-series/wasabi-inventory/exports
-[wasabi-items]: https://docs.wasabiscripts.com/core-ui-series/wasabi-inventory/items-and-weapons
-[wasabi-config]: https://docs.wasabiscripts.com/core-ui-series/wasabi-inventory/configuration
-
----
 
 ### wasabi_inventory
 

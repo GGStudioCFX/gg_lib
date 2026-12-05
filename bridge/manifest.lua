@@ -152,10 +152,11 @@ return {
 
     category_order = { "framework", "inventory", "target", "dispatch", "fuel", "keys", "phone", "tablet", "doorlock", "hud" },
 
+    -- No target is required: without one gg.target answers with gg_lib's own press-E interaction
+    -- (bridge/target/_native). Sag 2026-11-23: "we don't need a target resource".
     required = {
         framework = true,
         inventory = true,
-        target    = true,
     },
 
     client_only = {

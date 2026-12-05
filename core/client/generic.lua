@@ -25,19 +25,37 @@ local function landed(payload)
     TriggerEvent("gg_lib:generic:ready", held)
 end
 
+-- A failed pull is tried again after 1 s, then 2 s, 4 s ... up to every 30 s, until it
+-- lands: never once a second while the server is struggling, and never given up, since
+-- a boot with many scripts or a live restart can take the server longer than a minute.
+
+local function retryWait(try)
+    local wait = math.min(1000 * 2 ^ (try - 1), 30000)
+
+    return math.floor(wait * (0.75 + math.random() * 0.5))
+end
+
+local pulling = false
+
 local function pull()
-    for _ = 1, 20 do
+    if pulling then return false end
+
+    pulling = true
+
+    local try = 0
+
+    while true do
         local called, ok, payload = pcall(GGCallback.await, "gg_lib:generic:snapshot")
 
         if called and ok and type(payload) == "table" then
+            pulling = false
             landed(payload)
             return true
         end
 
-        Wait(1000)
+        try = try + 1
+        Wait(retryWait(try))
     end
-
-    return false
 end
 
 function GenericStore.current()

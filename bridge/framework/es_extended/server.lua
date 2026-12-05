@@ -191,6 +191,8 @@ end
 
 local vehicle_list = {}
 local last_request = 0
+-- busy = false: the handler waits on MySQL, and a second ask from the same player while it runs
+-- must get the list, not 'busy'.
 GGCallback.register(GetCurrentResourceName()..":server:retrieveVehicleList", function()
      if (last_request + 600) < os.time() then
         vehicle_list = {}
@@ -203,7 +205,7 @@ GGCallback.register(GetCurrentResourceName()..":server:retrieveVehicleList", fun
     end
 
     return vehicle_list or {}
-end)
+end, { busy = false })
 
 gg.framework.getItemLabel = function(item)
     if not item then return nil end

@@ -41,7 +41,7 @@
         {
             "id": "target",
             "label": "Target systems",
-            "required": true,
+            "required": false,
             "count": 4,
             "resources": [
                 "lation_interact",

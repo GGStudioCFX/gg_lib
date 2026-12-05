@@ -133,7 +133,7 @@ local function detect(category)
 end
 
 -- Not every one is gg_lib's own dependency, but every GG script needs them.
-local DEPENDENCIES = { "ox_lib", "oxmysql" }
+local DEPENDENCIES = { "oxmysql" }
 
 local function dependencyRows()
     local rows = {}
@@ -155,9 +155,9 @@ local PROVIDERS = {
         label   = "Notifications",
         key     = "notifications",
         path    = "interface.notifications",
-        default = "ox",
+        default = "gg",
         resources = {
-            ox = "ox_lib", qb = "qb-core", esx = "es_extended",
+            gg = "gg_lib", ox = "ox_lib", qb = "qb-core", esx = "es_extended",
             mythic = "mythic_notify", old_mythic = "mythic_notify",
             pNotify = "pNotify", brutal = "brutal_notify", okok = "okokNotify",
             stNotify = "stNotify", sd = "sd-notify", wasabi = "wasabi_notify",
@@ -168,8 +168,8 @@ local PROVIDERS = {
         label   = "Progress Bars",
         key     = "ProgressBar",
         path    = "interface.progressbar",
-        default = "ox",
-        resources = { ox = "ox_lib", qb = "qb-core", esx = "es_extended" },
+        default = "gg",
+        resources = { gg = "gg_lib", ox = "ox_lib", qb = "qb-core", esx = "es_extended" },
         tuning = {
             { path = "interface.ox_progress_style",    label = "Style" },
             { path = "interface.ox_progress_position", label = "Position", when = { "interface.ox_progress_style", "circle" } },
@@ -180,8 +180,8 @@ local PROVIDERS = {
         label   = "Text UI",
         key     = "textUi",
         path    = "interface.textui",
-        default = "ox",
-        resources = { ox = "ox_lib", qb = "qb-core", esx = "es_extended" },
+        default = "gg",
+        resources = { gg = "gg_lib", ox = "ox_lib", qb = "qb-core", esx = "esx_textui" },
         tuning = {
             { path = "interface.ox_textui_position", label = "Position" },
         },
@@ -246,7 +246,9 @@ local function tuningRows(provider, value, words)
     return #rows > 0 and rows or nil
 end
 
-local CONTEXT_PREFERRED = "lation_ui"
+-- gg.menu is GG UI unless the owner picks one of these; one that is not running falls back.
+-- qb draws menus with qb-menu and input dialogs with qb-input (GG UI without it).
+local MENU_NEEDS = { ox = "ox_lib", lation = "lation_ui", qb = "qb-menu" }
 
 local REQUIRES = {
     qb         = "qb-core",
@@ -265,7 +267,15 @@ local REQUIRES = {
 local function requirementOf(value, resources)
     if value == "custom" then return nil end
 
-    return REQUIRES[value] or resources[value]
+    -- The provider's own map first: esx text UI needs esx_textui, not es_extended.
+    return resources[value] or REQUIRES[value]
+end
+
+-- gg_lib's own UI heads the list; the rest stay alphabetical.
+local function providerOrder(a, b)
+    if a == "gg" or b == "gg" then return a == "gg" and b ~= "gg" end
+
+    return a < b
 end
 
 local function providerRows()
@@ -280,7 +290,7 @@ local function providerRows()
 
         local names = {}
         for name in pairs(provider.resources) do names[#names + 1] = name end
-        table.sort(names)
+        table.sort(names, providerOrder)
         names[#names + 1] = "custom"
 
         local options = {}
@@ -323,27 +333,29 @@ local function providerRows()
         }
     end
 
-    local menuChoice = GenericSettings.get("interface.contextmenu")
-    local menuAuto   = menuChoice ~= "ox" and menuChoice ~= "lation"
-    local menuLation = menuChoice == "lation" or (menuAuto and running(CONTEXT_PREFERRED))
-    local menuUp     = not menuLation or running(CONTEXT_PREFERRED)
+    local menuStored   = GenericSettings.get("interface.contextmenu")
+    local menuChoice   = MENU_NEEDS[menuStored] and menuStored or "gg"
+    local menuNeeds    = MENU_NEEDS[menuChoice]
+    local menuUp       = menuNeeds == nil or running(menuNeeds)
+    local menuResource = menuNeeds or "gg_lib"
 
     rows[#rows + 1] = {
         id       = "context",
-        label    = said(words, "schema.interface.contextmenu.label", "Context Menu"),
+        label    = said(words, "schema.interface.contextmenu.label", "Menus"),
         path     = "interface.contextmenu",
         options  = localOptions(words, "interface.contextmenu", {
-            { value = "auto",   label = "Auto detect" },
-            { value = "ox",     label = "ox_lib" },
-            { value = "lation", label = "lation_ui" },
+            { value = "gg",     label = "GG UI" },
+            { value = "ox",     label = "ox_lib",    requires = "ox_lib",    available = running("ox_lib") },
+            { value = "lation", label = "lation_ui", requires = "lation_ui", available = running("lation_ui") },
+            { value = "qb",     label = "qb-menu",   requires = "qb-menu",   available = running("qb-menu") },
         }),
-        provider = menuAuto and "auto" or menuChoice,
-        resource = menuLation and CONTEXT_PREFERRED or "ox_lib",
-        source   = menuAuto and "detected" or "configured",
+        provider = menuChoice,
+        resource = menuResource,
+        source   = (menuStored == "gg" or MENU_NEEDS[menuStored]) and "configured" or "default",
         running  = menuUp,
-        info     = resourceInfo(menuLation and CONTEXT_PREFERRED or "ox_lib"),
-        requires = not menuUp and CONTEXT_PREFERRED or nil,
-        error    = not menuUp and ("requires '%s', which is not started"):format(CONTEXT_PREFERRED) or nil,
+        info     = resourceInfo(menuResource),
+        requires = not menuUp and menuNeeds or nil,
+        error    = not menuUp and ("requires '%s', which is not started; GG UI draws menus meanwhile"):format(menuNeeds) or nil,
     }
 
     return rows

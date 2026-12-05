@@ -18,19 +18,24 @@ gg.framework.GetPlayerGroupInfo = function()
     return jobInfo
 end
 
-local cachedVehicles = {}
-local lastVehicleRequest = 0
+local cachedVehicles = nil
+local cachedAt = 0
 local cacheDuration = 600000    -- 10 Minutes until able to refresh
 
 gg.framework.ValidateVehicleHash = function(modelHash)
     if not modelHash then return 0 end
 
-    if (GetGameTimer() - lastVehicleRequest) > cacheDuration then
-        cachedVehicles = GGCallback.await(("%s:server:retrieveVehicleList"):format(GetCurrentResourceName())) or {}
-        lastVehicleRequest = GetGameTimer()
+    if not cachedVehicles or (GetGameTimer() - cachedAt) > cacheDuration then
+        -- Only a list is kept. A failed or busy ask (nil, code) keeps the last list and asks again
+        -- on the next call, so one lost answer can't leave an empty list for 10 minutes.
+        local list = GGCallback.await(("%s:server:retrieveVehicleList"):format(GetCurrentResourceName()))
+
+        if type(list) == "table" then
+            cachedVehicles, cachedAt = list, GetGameTimer()
+        end
     end
 
-    for _, vehicle in pairs(cachedVehicles) do
+    for _, vehicle in pairs(cachedVehicles or {}) do
         if joaat(vehicle.model) == modelHash then
             return vehicle.model
         end

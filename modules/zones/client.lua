@@ -1,6 +1,4 @@
 -- gg.zones: poly, box and sphere zones with onEnter, onExit and inside callbacks.
--- gg_lib's own code, no ox_lib. The calls match lib.zones, so moving a script
--- over is a rename:
 --
 --   local zone = gg.zones.poly({ points = { vec3(..), vec3(..), vec3(..) }, thickness = 4.0,
 --       onEnter = function(self) end, onExit = function(self) end, inside = function(self) end })
@@ -15,7 +13,7 @@
 -- only while the player is in a zone with `inside`, or a zone draws debug. Both
 -- threads stop when nothing needs them. A poly is as tall as its lowest corner
 -- minus half the thickness up to its highest corner plus half, so corners at
--- different heights just work (old ox_lib crashed on those, ticket 0200).
+-- different heights just work (ticket 0200).
 -- Zones live in this script's Lua state only and go when the script stops.
 -- The data table passed in is copied, never changed, so one config table can
 -- build any number of zones.

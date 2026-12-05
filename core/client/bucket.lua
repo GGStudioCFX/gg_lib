@@ -4,11 +4,12 @@ GG_EDITOR_BUCKET = GG_EDITOR_BUCKET or { active = false }
 function GG_EDITOR_BUCKET.enter()
     if GG_EDITOR_BUCKET.active then return true end
 
-    local ok = pcall(function()
+    -- A timeout or a refusal now comes back as nil, code instead of throwing, so only a real answer counts.
+    local ok, entered = pcall(function()
         return GGCallback.await("gg_lib:editor:bucketEnter")
     end)
 
-    GG_EDITOR_BUCKET.active = ok == true
+    GG_EDITOR_BUCKET.active = ok and entered ~= nil and entered ~= false
 
     return GG_EDITOR_BUCKET.active
 end

@@ -26,7 +26,8 @@ end)
 
 -- Opens the placement tool with a preview of `options.model` and waits for the player.
 -- options: model, title?, placeLabel?, heading?, maxDistance? (metres from the player, default 3),
--- tint? (the preview's texture variation), with? (more models set down on the same origin)
+-- tint? (the preview's texture variation), with? (more models set down on the same origin),
+-- legend? (false: no key legend, the calling script shows its own key hints)
 -- Returns { x, y, z, heading } for the object's position when placed, nil when cancelled,
 -- or a string explaining why the tool could not open.
 function gg.placement.placeObject(options)

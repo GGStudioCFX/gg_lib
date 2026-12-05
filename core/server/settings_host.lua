@@ -106,6 +106,25 @@ local function warningsFor(requires)
     return #warnings > 0 and warnings or nil
 end
 
+-- A script that needs a newer gg_lib (gg_lib_version in its fxmanifest) says so at the top of its
+-- page, as its console line does (modules/ready). Read with the script's description.
+local function libWarning(resource)
+    if resource == GenericSettings.resource then return nil end
+
+    local ok, info = pcall(function()
+        return exports[resource]:ggLibNeed()
+    end)
+
+    if not ok or type(info) ~= "table" or info.ok ~= false then return nil end
+
+    return {
+        kind = "resource",
+        name = ("gg_lib %s or newer"):format(tostring(info.need)),
+        why  = ("This server has gg_lib %s, so this script waits and does not start until gg_lib is updated: https://github.com/GGStudioCFX/gg_lib/releases/latest")
+            :format(tostring(info.have)),
+    }
+end
+
 -- Each script is described once and held as two parts with a stamp each:
 -- the page itself (labels, options, groups), which only changes with a
 -- restart or the language, and its values, which change with every save.
@@ -241,6 +260,7 @@ local function entryFor(resource, force)
         page     = page,
         state    = state,
         requires = requires,
+        lib      = libWarning(resource),
         page_mark  = { stamp = stamped(held and held.page_mark, pageText), encoded = pageText },
         state_mark = { stamp = stamped(held and held.state_mark, stateText), encoded = stateText },
     }
@@ -301,6 +321,11 @@ local function answerFor(source, entry, wanted, holds, force)
 
     out.can_edit = Admins.canEdit(source, entry.name)
     out.warnings = warningsFor(entry.requires)
+
+    if entry.lib then
+        out.warnings = out.warnings or {}
+        table.insert(out.warnings, 1, entry.lib)
+    end
 
     return out
 end

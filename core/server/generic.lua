@@ -6,6 +6,7 @@ local PSEUDO = GenericSettings.resource
 
 local groups = {
     { id = "job_panel", label = "Job Panel", icon = "fa-briefcase", help = "Shared placement for every script that uses the job panel." },
+    { id = "job_blips",  label = "Job Blips",  icon = "fa-location-dot", help = "The Jobs heading in the pause map legend. Each GG job puts its places under it from its own General settings; other scripts can join with exports.gg_lib:jobBlip(blip, name)." },
     { id = "appearance", label = "Appearance", icon = "fa-palette" },
     { id = "general",    label = "General",    icon = "fa-sliders" },
     { id = "popup",      label = "Popups",     icon = "fa-comment",   help = "gg.popup, shared by every script that shows one" },
@@ -349,6 +350,15 @@ define("general.number_format", {
     },
 })
 
+-- Read once a session by gg_lib (core/client/servermap.lua) for every GG map that shows it.
+define("general.server_map", {
+    group   = "general",
+    label   = "Server's Own Map",
+    help    = "GG maps show the map your server streams for the pause menu, a map pack's too, read once a session. Off: they show Rockstar's own map.",
+    type    = "boolean",
+    default = true,
+})
+
 -- For a HUD with no bridge: modules/hud sends it when no bridged HUD is running.
 define("general.hud_event", {
     group      = "general",
@@ -384,6 +394,7 @@ for _, category in ipairs(bridgeManifest.category_order or {}) do
 end
 
 local NOTIFY_OPTIONS = {
+    { value = "gg",         label = "GG Studio" },
     { value = "ox",         label = "ox_lib" },
     { value = "qb",         label = "qb-core" },
     { value = "esx",        label = "es_extended" },
@@ -411,38 +422,41 @@ define("interface.notifications", {
     help    = "Who draws gg.display.notify. Every GG script uses this one.",
     type    = "enum",
     options = NOTIFY_OPTIONS,
-    default = "ox",
+    default = "gg",
 })
 
 define("interface.progressbar", {
     group   = "interface",
     label   = "Progress Bars",
-    help    = "Who draws gg.display.ProgressBar.",
+    help    = "Who draws gg.display.progress (and the older ProgressBar).",
     type    = "enum",
     options = BAR_OPTIONS,
-    default = "ox",
+    default = "gg",
 })
 
+-- "auto" stays valid for servers that saved it; it means GG UI now and is not offered.
 define("interface.contextmenu", {
     group   = "interface",
-    label   = "Context Menu",
-    help    = "Who draws gg.menu -- menus, inputs and alerts.",
+    label   = "Menus",
+    help    = "Who draws gg.menu: side menus, input dialogs and confirm cards.",
     type    = "enum",
     options = {
-        { value = "auto",   label = "Auto detect" },
+        { value = "gg",     label = "GG UI" },
         { value = "ox",     label = "ox_lib" },
         { value = "lation", label = "lation_ui" },
+        { value = "qb",     label = "qb-menu" },
+        { value = "auto",   label = "Auto detect" },
     },
-    default = "auto",
+    default = "gg",
 })
 
 define("interface.textui", {
     group   = "interface",
     label   = "Text UI",
-    help    = "Who draws gg.display.DoTextui, the prompt shown near an interaction.",
+    help    = "Who draws gg.display.textUI, the prompt shown near an interaction.",
     type    = "enum",
     options = BAR_OPTIONS,
-    default = "ox",
+    default = "gg",
 })
 
 define("interface.ox_progress_style", {
@@ -519,6 +533,47 @@ define("popup.panel_height", {
     max     = 95,
     step    = 1,
     suffix  = "%",
+})
+
+-- Read live by gg.blip.job (modules/blip/client.lua) in every GG job, and by exports.gg_lib:jobBlip
+-- (core/client/jobblips.lua) for other scripts. Each job's own General settings say whether its
+-- blips go under the heading.
+define("job_blips.heading", {
+    group      = "job_blips",
+    label      = "Heading Name",
+    help       = "The heading job blips sit under in the pause map legend: Jobs, then Bus Driver, Garbage Collector and the rest.",
+    type       = "string",
+    max_length = 24,
+    default    = "Jobs",
+})
+
+define("job_blips.slot", {
+    group   = "job_blips",
+    label   = "Legend Slot",
+    help    = "The legend slot the heading uses (12 to 133). Change it only if another script already shows a different heading in this slot.",
+    type    = "number",
+    default = 121,
+    min     = 12,
+    max     = 133,
+    step    = 1,
+})
+
+define("job_blips.prefix", {
+    group   = "job_blips",
+    label   = "Name Prefix",
+    help    = "For a job whose blips are not under the heading: start their names with the text below so they still sort together (Job: Bus Driver).",
+    type    = "boolean",
+    default = false,
+})
+
+define("job_blips.prefix_text", {
+    group      = "job_blips",
+    label      = "Prefix Text",
+    help       = "Goes in front of the job's name, followed by a space.",
+    type       = "string",
+    max_length = 16,
+    default    = "Job:",
+    depends    = { path = "job_blips.prefix", equals = true },
 })
 
 define("debug.enabled", {

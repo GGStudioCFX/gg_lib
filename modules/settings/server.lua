@@ -522,6 +522,9 @@ function settings.store.prune(actor)
 end
 
 CreateThread(function()
+    -- Waits for oxmysql however long it takes, and gives a script without '@oxmysql/lib/MySQL.lua' its MySQL.
+    gg.db.await()
+
     ensureTables()
 
     revision = loadRevision()
@@ -628,6 +631,9 @@ CreateThread(function()
     end
 
     gg.print.warn("Could not fetch generic settings from gg_lib; cfg.generic is empty")
+
+    -- Keep asking, slowly: gg.ready waits for them, so giving up would hold the script for good.
+    repeat Wait(10000) until GetResourceState("gg_lib") == "started" and fetchGeneric()
 end)
 
 AddEventHandler("onResourceStart", function(resource)

@@ -131,6 +131,39 @@ inventory.hasItem = function(item, count, metadata)
     return inventory.getCount(name, wanted) >= (tonumber(count) or 1)
 end
 
+--- The weapon the inventory put in the player's hand: { slot, name, hash }, or
+--- nil when it equipped none, or equips none of its own (then the game's
+--- selected weapon is all there is).
+inventory.currentWeapon = function()
+    local ok, weapon = call(native.currentWeapon)
+
+    if not ok or type(weapon) ~= "table" or weapon.slot == nil then return nil end
+
+    return { slot = tonumber(weapon.slot) or weapon.slot, name = weapon.name, hash = weapon.hash }
+end
+
+--- Takes the player's weapon out of their hands for a scene that needs them:
+--- the inventory's own disarm when it equipped that weapon (ox puts its weapon
+--- back every frame, so the native alone does nothing there), else the native.
+--- No animation: the script plays its own.
+inventory.disarm = function()
+    if native.disarm and inventory.currentWeapon() and call(native.disarm) then return true end
+
+    local ped = PlayerPedId()
+
+    if GetSelectedPedWeapon(ped) ~= `WEAPON_UNARMED` then SetCurrentPedWeapon(ped, `WEAPON_UNARMED`, true) end
+
+    return true
+end
+
+--- Uses the item in a slot as the player would; a weapon there is drawn. false
+--- when this inventory cannot be asked to (then draw it with the natives).
+inventory.useSlot = function(slot)
+    if slot == nil or not native.useSlot then return false end
+
+    return (call(native.useSlot, slot))
+end
+
 -- A bridge that failed half way still answers the catalogue calls.
 for _, name in ipairs({ "getItemTable", "getImageUrl", "getImageDirectory" }) do
     if not inventory[name] then inventory[name] = function() return nil end end

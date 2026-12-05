@@ -26,3 +26,18 @@ end
 gg.inventory.useItem = function(data, cb)
     exports.ox_inventory:useItem(data, cb)
 end
+
+-- The weapon ox put in the player's hand. ox puts it back in the hand every
+-- frame, so SetCurrentPedWeapon alone never takes it away: disarm does, with no
+-- animation of its own (the script plays one), and useSlot draws it again.
+gg.inventory.currentWeapon = function()
+    return exports.ox_inventory:getCurrentWeapon()
+end
+
+gg.inventory.disarm = function()
+    TriggerEvent('ox_inventory:disarm', true)
+end
+
+gg.inventory.useSlot = function(slot)
+    exports.ox_inventory:useSlot(slot)
+end

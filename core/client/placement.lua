@@ -722,6 +722,7 @@ local function placeObject(options)
 
     gg.tool.run({
         title = type(options.title) == "string" and options.title or "Place Object",
+        legend = options.legend ~= false,
         state = state,
         keys  = simple,
         tick  = function(inner)

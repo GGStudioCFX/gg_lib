@@ -437,7 +437,13 @@ local function normalize(job, def)
                 local goal = int(tier.goal)
 
                 if goal > last then
-                    tiers[#tiers + 1] = { goal = goal, reward = reward(tier.reward) }
+                    local prize = reward(tier.reward)
+
+                    -- A tier's items ride along for the tablet only: the job hands them over
+                    -- itself (taxi), gg.jobs never pays them.
+                    if type(tier.reward) == "table" and type(tier.reward.items) == "table" then prize.items = tier.reward.items end
+
+                    tiers[#tiers + 1] = { goal = goal, reward = prize }
                     last = goal
                 end
             end

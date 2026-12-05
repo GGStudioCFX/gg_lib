@@ -8,6 +8,9 @@ local current = nil
 local last_info = nil
 
 local function showLegend(options)
+    -- legend = false: the calling script draws its own key hints, so none are sent here.
+    if options.legend == false then return end
+
     local keys = {}
 
     for index = 1, #options.keys do
@@ -25,7 +28,7 @@ local function showLegend(options)
 end
 
 function gg.tool.setInfo(rows, mode)
-    if not active then return end
+    if not active or current.legend == false then return end
 
     local signature = mode or ""
 

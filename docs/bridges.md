@@ -133,6 +133,33 @@ jobs, and keep its folder named `qbx_vehiclekeys`.
 
 ---
 
+## Keys for a car the server did not spawn
+
+JG Vehicle Keys and `qbx_vehiclekeys` get their keys from the script's own
+server, and only for a car that server spawned with
+`gg.vehicleManager.spawnVehicle`. A player cannot name any car on the server
+and get its keys. A car your script makes another way, such as on the
+player's side, is turned down until your server code vouches for it:
+
+```lua
+-- server side, after your own checks: the player started this job, the net id
+-- is the car you told them to make, the model is right
+gg.vehicleManager.vouch(netId)   -- true, or false when the net id is no vehicle
+```
+
+From then on the car counts as spawned by your script, and its keys are handed
+out like a spawned car's. It is forgotten when the car is deleted or removed
+with `gg.vehicleManager.removeVehicle`.
+
+`vouch` runs on the server only; called on a client it raises an error. Never
+call it straight from an event or callback with a net id a player sent. Check
+the car with your own server code first, or any player could vouch for any car
+on the server and take its keys.
+
+Needs gg_lib 1.0.33.
+
+---
+
 ## Adding a fuel or keys script
 
 Fuel and keys live in one file each — `bridge/fuel/client.lua` and
