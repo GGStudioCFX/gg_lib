@@ -1,9 +1,20 @@
 {
     "label": "gg_hunting",
     "resource": "gg_hunting",
-    "latest": "2.1.9",
+    "latest": "3.0.0",
     "url": "https://discord.gg/DqMXJzATph",
     "updates": [
+        {
+            "version": "3.0.0",
+            "at": 1796433580,
+            "kind": "major",
+            "important": true,
+            "title": "Hunting System V3",
+            "changes": [
+                "Bird hunting, new weapons, traps, a lodge and meat locker, and a new tablet.",
+                "Every setting in /ggsettings. Needs gg_lib 1.1.0; ox_lib is no longer needed."
+            ]
+        },
         {
             "version": "2.1.9",
             "at": 1791906005,
