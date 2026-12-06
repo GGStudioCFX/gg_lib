@@ -1,9 +1,20 @@
 {
     "label": "gg_hunting",
     "resource": "gg_hunting",
-    "latest": "3.0.0",
+    "latest": "3.0.1",
     "url": "https://discord.gg/DqMXJzATph",
     "updates": [
+        {
+            "version": "3.0.1",
+            "at": 1796574178,
+            "kind": "fix",
+            "important": true,
+            "title": "License options and weapon fixes",
+            "changes": [
+                "Licenses can come from an MDT, City Hall or your own item. Needs gg_lib 1.1.0.",
+                "Weapon finishes gone; Ridgeline, Fowler, Grizzly, Whisper and lodge seat fixes."
+            ]
+        },
         {
             "version": "3.0.0",
             "at": 1796433580,
