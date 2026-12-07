@@ -729,8 +729,15 @@ end
 -- them too, so reads never go back to the database.
 local stored = { overrides = nil, revision = nil, generation = 0 }
 
+-- The tables are made by core/server/database.lua; a read before that fails on a new database.
+local function waitForTables()
+    while not Database.isReady() do Wait(0) end
+end
+
 local function loadOverrides()
     if stored.overrides then return stored.overrides end
+
+    waitForTables()
 
     local generation = stored.generation
 
@@ -756,6 +763,8 @@ end
 
 local function loadRevision()
     if stored.revision then return stored.revision end
+
+    waitForTables()
 
     local generation = stored.generation
 
