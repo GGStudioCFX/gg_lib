@@ -1,9 +1,20 @@
 {
     "label": "gg_hunting",
     "resource": "gg_hunting",
-    "latest": "3.0.1",
+    "latest": "3.0.2",
     "url": "https://discord.gg/DqMXJzATph",
     "updates": [
+        {
+            "version": "3.0.2",
+            "at": 1796642683,
+            "kind": "fix",
+            "important": true,
+            "title": "Crossbow, pelt and rental fixes",
+            "changes": [
+                "Crossbow bolts stick where you aim and no longer reload nonstop.",
+                "Collect Pelt, lodge seat and lodge rental bay fixes. Needs gg_lib 1.1.0."
+            ]
+        },
         {
             "version": "3.0.1",
             "at": 1796574178,
