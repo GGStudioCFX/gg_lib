@@ -282,6 +282,19 @@ gg.dispatch.alert({
 })
 ```
 
+### codem-dispatchv2
+
+CodeM's Dispatch V2 (BLVCK line), detected under its install name
+`codem-dispatchv2` and checked first, so it wins even if it answers to another
+dispatch's name. The alert is its client `CustomAlert`: `time` becomes
+`duration` in seconds (3 to 120), priority 1 becomes the red priority card,
+`blipData.length` (ms) becomes minutes, and `fa-solid` icons are sent as `fas`.
+The street is filled in by the dispatch. A throw inside CodeM's export is caught
+and printed once per call. Written from CodeM's [Events & Exports][codem-dispatch]
+page and not yet run against the real resource.
+
+[codem-dispatch]: https://codem.gitbook.io/codem-documentation/blvck/essentials/dispatch-v2/events-and-exports
+
 ---
 
 ## Fuel and keys

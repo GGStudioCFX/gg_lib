@@ -1,7 +1,7 @@
 {
     "library": "gg_lib",
     "source": "bridge/manifest.lua",
-    "total": 119,
+    "total": 120,
     "categories": [
         {
             "id": "framework",
@@ -54,10 +54,11 @@
             "id": "dispatch",
             "label": "Dispatch",
             "required": false,
-            "count": 17,
+            "count": 18,
             "resources": [
                 "bub-mdt",
                 "cd_dispatch",
+                "codem-dispatchv2",
                 "dusa_dispatch",
                 "emergencydispatch",
                 "fd_dispatch",

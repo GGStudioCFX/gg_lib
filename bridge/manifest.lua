@@ -31,6 +31,8 @@ return {
             "qb-target",
         },
         dispatch = {
+            -- First: if it answers to another dispatch's name, its own bridge still wins.
+            "codem-dispatchv2",
             "cd_dispatch",
             "ps-dispatch",
             "qs-dispatch",

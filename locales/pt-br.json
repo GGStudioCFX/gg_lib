@@ -543,6 +543,7 @@
     "schema.bridge.dispatch.options..label": "Detectar automaticamente",
     "schema.bridge.dispatch.options.bub-mdt.label": "bub-mdt",
     "schema.bridge.dispatch.options.cd_dispatch.label": "cd_dispatch",
+    "schema.bridge.dispatch.options.codem-dispatchv2.label": "codem-dispatchv2",
     "schema.bridge.dispatch.options.dusa_dispatch.label": "dusa_dispatch",
     "schema.bridge.dispatch.options.emergencydispatch.label": "emergencydispatch",
     "schema.bridge.dispatch.options.fd_dispatch.label": "fd_dispatch",
