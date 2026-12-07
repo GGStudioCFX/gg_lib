@@ -3,6 +3,7 @@ gg.panel = gg.panel or {}
 local shown  = nil   -- the payload as the caller gave it, binds unresolved
 local hooked = false
 local asleep = false -- something else owns the screen
+local reopen = false -- asleep: open the panel again on waking (it was open, or the script asked for it)
 
 local function resolve(payload)
     local out = {}
@@ -52,7 +53,10 @@ function gg.panel.show(data)
     if not asleep then
         local nui = rawget(gg, "nui")
 
-        if nui and nui.isBusy and nui.isBusy() then asleep = true end
+        if nui and nui.isBusy and nui.isBusy() then
+            asleep = true
+            reopen = false
+        end
     end
 
     shown = shown or {}
@@ -68,8 +72,15 @@ function gg.panel.show(data)
     return push()
 end
 
+-- Asleep, an open or a close is kept for waking; a flip (a key press) does nothing.
 function gg.panel.toggle(open)
-    if asleep then return false end
+    if asleep then
+        if open == nil then return false end
+
+        reopen = open == true
+
+        return reopen
+    end
 
     return exports.gg_lib:ggPanelToggle(open) == true
 end
@@ -84,22 +95,31 @@ end
 
 function gg.panel.hide()
     shown = nil
+    reopen = false
 
     exports.gg_lib:ggPanelHide()
 end
 
+-- Another page takes the screen: the panel goes, and remembers whether it was open.
 function gg.panel.suspend()
     if asleep then return end
 
     asleep = true
+    reopen = shown ~= nil and exports.gg_lib:ggPanelIsOpen() == true
 
     exports.gg_lib:ggPanelHide()
 end
 
+-- The screen is back: the panel returns as it was, open if it was open when it went (or the script
+-- opened it meanwhile), folded to its key if not. One hidden meanwhile stays hidden.
 function gg.panel.resume()
     if not asleep then return end
 
     asleep = false
 
-    push()
+    local open = reopen
+
+    reopen = false
+
+    if push() and open then exports.gg_lib:ggPanelToggle(true) end
 end
