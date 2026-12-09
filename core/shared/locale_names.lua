@@ -12,6 +12,7 @@ local NAMES = {
     { code = "fr",    label = "Français" },
     { code = "nl",    label = "Nederlands" },
     { code = "pt-br", label = "Português (Brasil)" },
+    { code = "lv",    label = "Latviešu" },
     { code = "ja",    label = "日本語" },
     { code = "zh-cn", label = "简体中文" },
 }

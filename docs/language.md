@@ -10,11 +10,9 @@ What Script Studio speaks, and how to translate it.
 
 Script Studio → **General** → **Language**.
 
-The list only offers languages that are actually **translated**, not merely
-present. The seven files below ship empty, and offering one would put a German
-name on an English menu — which reads as something being broken rather than as
-a translation nobody has written yet. A language appears once a quarter of its
-strings have been filled in.
+The list offers every language gg_lib ships a file for. Each GG script brings
+its own `locales/<code>.json` for the same codes, so one choice here switches the
+Studio and every script at once.
 
 The choice is a setting like any other: it lives in your database, it applies
 live, it survives an update, and only somebody who can already edit settings
@@ -25,22 +23,19 @@ can change it.
 | | | |
 | --- | --- | --- |
 | `en` | English | built in |
-| `de` | Deutsch | empty |
-| `es` | Espanol | empty |
-| `fr` | Francais | empty |
-| `ja` | Japanese | empty |
-| `nl` | Nederlands | empty |
-| `pt-br` | Portugues (Brasil) | empty |
-| `zh-cn` | Chinese (Simplified) | empty |
+| `ru` | Русский | translated |
+| `de` | Deutsch | translated |
+| `es` | Español | translated |
+| `fr` | Français | translated |
+| `nl` | Nederlands | translated |
+| `pt-br` | Português (Brasil) | translated |
+| `lv` | Latviešu | translated (new in 1.1.3) |
+| `ja` | 日本語 | translated |
+| `zh-cn` | 简体中文 | translated |
 
-Seven, chosen from store visitor numbers rather than from a hunch: together
-with English they cover 88% of the people who visit the store. The list is
-deliberately short — every language is one more file to keep up with on every
-release.
-
-Arabic ranked seventh by audience and is deliberately absent. It reads right to
-left, which is a layout job across every panel rather than a translation, and
-half a mirrored menu is worse than an English one.
+Arabic is deliberately absent. It reads right to left, which is a layout job
+across every panel rather than a translation, and half a mirrored menu is worse
+than an English one.
 
 Anything a translation has not covered stays in English, which means a half
 finished translation is a working one — and a gg_lib update that adds new
@@ -140,8 +135,7 @@ than the `%s`:
 { code = "fr", label = "Francais" },
 ```
 
-Endonyms in plain ASCII — the picker is drawn in the game's own font, and a
-name nobody can read is worse than a name that has lost its accents.
+Endonyms, the way the language's own speakers write it (`Latviešu`, `日本語`).
 
 A line here with no file shows nothing; a file with no line here loads but
 cannot be picked. Both are needed.
