@@ -7,6 +7,8 @@ return {
             "qb-core",
         },
         inventory = {
+            -- First: CodeM's Inventory AIO answers to ox_inventory's name, so its own bridge has to win.
+            "codem-inventoryv2",
             "ak47_qb_inventory",
             "ak47_inventory",
             "jaksam_inventory",

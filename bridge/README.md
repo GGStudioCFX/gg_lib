@@ -121,7 +121,7 @@ gg.inventory.hasItem(source, { item = 'water', count = 1 })
 gg.inventory.canCarryitem(source, { item = 'water', count = 5 })
 ```
 
-The same item API works on all sixteen inventories, metadata included (hex_4_inventory has none). Rows
+The same item API works on all seventeen inventories, metadata included (hex_4_inventory has none). Rows
 always read `{ name, label, count, slot, metadata, weight }`: qb-style `amount`
 and `info` are read as `count` and `metadata`, and `metadata` is always a table.
 Metadata matches the way ox_inventory's `Search` does: every key you ask for has
@@ -145,7 +145,7 @@ gg.inventory.removeItem(source, { item = 'radio', slot = 3 })
 -- (qs-inventory, jaksam_inventory, wasabi_inventory), the framework's otherwise.
 gg.inventory.registerUsable('radio', function(source, row) end)
 
--- ox_inventory and wasabi_inventory: false from cb stops the move. nil on the others.
+-- ox_inventory, codem-inventoryv2 and wasabi_inventory: false from cb stops the move. nil on the others.
 local hook = gg.inventory.onSwap(function(payload) end, { itemFilter = { radio = true } })
 gg.inventory.removeHook(hook)
 
@@ -155,7 +155,7 @@ gg.inventory.hasMetadata() -- false only on the fallback (no inventory running)
 gg.inventory.getItems()
 gg.inventory.getCount('radio', { serial = s })
 gg.inventory.hasItem('radio', 1, { serial = s })
--- ox_inventory plays the use animation and takes the item, then calls back;
+-- ox_inventory and codem-inventoryv2 play the use animation and take the item, then call back;
 -- other inventories call back straight away.
 gg.inventory.useItem(data, function(data) end)
 gg.inventory.getImageDirectory()
@@ -163,7 +163,7 @@ gg.inventory.getImageDirectory()
 -- inventory equipped ({ slot, name, hash }, nil when it equipped none), put away
 -- with no animation of its own (ox puts its weapon back every frame, so
 -- SetCurrentPedWeapon alone does nothing there), then drawn again from its slot.
--- ox_inventory only so far; the others answer nil / the native / false.
+-- ox_inventory and codem-inventoryv2 only so far; the others answer nil / the native / false.
 local weapon = gg.inventory.currentWeapon()
 gg.inventory.disarm()
 gg.inventory.useSlot(weapon.slot)
@@ -213,6 +213,24 @@ Written from the [exports][wasabi-exports], [items][wasabi-items] and
 [wasabi-exports]: https://docs.wasabiscripts.com/core-ui-series/wasabi-inventory/exports
 [wasabi-items]: https://docs.wasabiscripts.com/core-ui-series/wasabi-inventory/items-and-weapons
 [wasabi-config]: https://docs.wasabiscripts.com/core-ui-series/wasabi-inventory/configuration
+
+### codem-inventoryv2
+
+CodeM's Inventory AIO, installed as `codem-inventoryv2`, answers to `ox_inventory`'s
+name and takes its exports, events (`ox_inventory:disarm`) and hooks (`swapItems`)
+with the same arguments. The ox bridge would run it, but it would point every picture
+at `ox_inventory/web/images`, which is not there. So it has its own entry first in the
+list, and every call goes to `exports['codem-inventoryv2']`.
+
+Pictures load from CodeM's image resource with no setup: its `imagePath` (the server
+export; on the client `Config.imagePath` or `Config.imageResource` in
+`shared/config.lua`, `nui://codem-inventory-images/images` by default), `client.image`
+on the item when it names one, else `<item>.png`, then `<item>.webp`, the order CodeM
+looks in. Icon Path in the Items tool still wins over all of it. Usable items go
+through the framework, as on ox_inventory. Written from CodeM's Inventory AIO
+[developer pages][codem-inventory] and not yet run against the real resource.
+
+[codem-inventory]: https://codem.gitbook.io/codem-documentation/supreme-series/essentials/inventory-aio
 
 ---
 

@@ -591,6 +591,7 @@
     "schema.bridge.inventory.options..label": "Detección automática",
     "schema.bridge.inventory.options.ak47_inventory.label": "ak47_inventory",
     "schema.bridge.inventory.options.codem-inventory.label": "codem-inventory",
+    "schema.bridge.inventory.options.codem-inventoryv2.label": "codem-inventoryv2",
     "schema.bridge.inventory.options.core_inventory.label": "core_inventory",
     "schema.bridge.inventory.options.hex_4_inventory.label": "hex_4_inventory",
     "schema.bridge.inventory.options.jaksam_inventory.label": "jaksam_inventory",

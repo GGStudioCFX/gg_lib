@@ -1,7 +1,7 @@
 {
     "library": "gg_lib",
     "source": "bridge/manifest.lua",
-    "total": 120,
+    "total": 121,
     "categories": [
         {
             "id": "framework",
@@ -18,11 +18,12 @@
             "id": "inventory",
             "label": "Inventories",
             "required": true,
-            "count": 16,
+            "count": 17,
             "resources": [
                 "ak47_inventory",
                 "ak47_qb_inventory",
                 "codem-inventory",
+                "codem-inventoryv2",
                 "core_inventory",
                 "hex_4_inventory",
                 "jaksam_inventory",
