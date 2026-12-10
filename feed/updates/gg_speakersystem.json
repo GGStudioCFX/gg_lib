@@ -1,9 +1,43 @@
 {
     "label": "gg_speakersystem",
     "resource": "gg_speakersystem",
-    "latest": "1.0.16",
+    "latest": "1.1.2",
     "url": "https://discord.gg/2HJTnEjSkR",
     "updates": [
+        {
+            "version": "1.1.2",
+            "at": 1796941842,
+            "kind": "fix",
+            "important": false,
+            "title": "Speakers inside houses",
+            "changes": [
+                "Speakers can be set down on house shell floors (NoLag, qs-housing and others).",
+                "A speaker set down in a house plays only to the players in that house."
+            ]
+        },
+        {
+            "version": "1.1.1",
+            "at": 1796832816,
+            "kind": "feature",
+            "important": false,
+            "title": "Latvian language",
+            "changes": [
+                "Latviešu is a language you can pick in /ggsettings. Needs gg_lib 1.1.3."
+            ]
+        },
+        {
+            "version": "1.1.0",
+            "at": 1796403791,
+            "kind": "feature",
+            "important": false,
+            "title": "Simmet Sound map blip",
+            "changes": [
+                "Simmet Sound map blip, editable on the Job page.",
+                "Shop Location with Teleport Here.",
+                "Each song now counts once; monthly cap 10,000.",
+                "Pocket sells no Lights."
+            ]
+        },
         {
             "version": "1.0.16",
             "at": 1794058278,
