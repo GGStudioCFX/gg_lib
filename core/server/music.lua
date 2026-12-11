@@ -140,7 +140,7 @@ local function shapeOf(zone)
         speakers[index] = { x = at.x, y = at.y, z = at.z }
     end
 
-    return { speakers = speakers, range = zone.range, volume = zone.volume, rolloff = zone.rolloff, label = zone.label }
+    return { speakers = speakers, range = zone.range, volume = zone.volume, rolloff = zone.rolloff, label = zone.label, rooms = zone.rooms }
 end
 
 local function publish(zone)
@@ -288,6 +288,21 @@ local function byOf(by)
     return { source = source, name = name }
 end
 
+--- A zone's rooms as a list of names or hashes (a string or number is one room), or nil.
+local function roomsOf(value)
+    if type(value) == "string" or type(value) == "number" then value = { value } end
+    if type(value) ~= "table" then return nil end
+
+    local rooms = {}
+
+    for _, room in ipairs(value) do
+        if (type(room) == "string" and room ~= "") or type(room) == "number" then rooms[#rooms + 1] = room end
+        if #rooms >= 16 then break end
+    end
+
+    return #rooms > 0 and rooms or nil
+end
+
 --------------------------------------------------
 -- MARK: Exports
 --------------------------------------------------
@@ -301,7 +316,9 @@ exports("musicLibrary", function()
 end)
 
 --- Make a zone, or change one (its songs keep playing). def = { speakers = { vector3, ... },
---- range = 30.0, volume = 0.7, autoplay = true, label, rolloff = 0.5 }.
+--- range = 30.0, volume = 0.7, autoplay = true, label, rolloff = 0.5, rooms }. rooms: the room name(s) or
+--- hash(es) the speakers play in, inside the interior they sit in; given, the music is heard fully only in
+--- those rooms, muffled through an open way into them, and nowhere else (core/client/music.lua).
 exports("musicZone", function(zoneId, def)
     local id = zoneKey(zoneId)
 
@@ -332,6 +349,7 @@ exports("musicZone", function(zoneId, def)
     zone.rolloff  = clamp(def.rolloff, 0.0, 1.0, 0.5)
     zone.autoplay = def.autoplay ~= false
     zone.label    = type(def.label) == "string" and def.label or nil
+    zone.rooms    = roomsOf(def.rooms)
 
     publishShape(zone)
 

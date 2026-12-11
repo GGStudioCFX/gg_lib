@@ -11,6 +11,15 @@ function gg.music.library()
     return exports.gg_lib:musicLibrary()
 end
 
+--- Silence every music zone for this player only (kept across sessions; /musicmute does the same).
+function gg.music.setMuted(on)
+    return exports.gg_lib:musicSetMuted(on)
+end
+
+function gg.music.isMuted()
+    return exports.gg_lib:musicIsMuted()
+end
+
 local watchers = {}
 local hooked = false
 

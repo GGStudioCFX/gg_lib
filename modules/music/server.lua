@@ -9,7 +9,9 @@ function gg.music.library()
 end
 
 --- Make or change a zone. def = { speakers = { vector3, ... }, range = 30.0, volume = 0.7,
---- autoplay = true, label, rolloff = 0.5 }. Returns ok, reason ("bad_zone" | "no_speakers").
+--- autoplay = true, label, rolloff = 0.5, rooms }. rooms (a name or hash, or a list): the interior
+--- room(s) the speakers play in; given, the music is full only there, muffled through an open way in,
+--- silent elsewhere. Returns ok, reason ("bad_zone" | "no_speakers").
 function gg.music.zone(id, def)
     return exports.gg_lib:musicZone(id, def)
 end
