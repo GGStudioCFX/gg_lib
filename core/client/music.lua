@@ -11,7 +11,9 @@
 -- Cost: with no zone anywhere nothing runs. With zones, one distance check a second; only while a
 -- zone is in range does the listener go to the page, ten times a second, and only when it changed.
 -- The room checks run in that loop only; a line of sight is probed at most every PROBE_MS, and only
--- while the player is outside a zone's rooms. Muted (/musicmute), no zone is ever entered.
+-- while the player is outside a zone's rooms. Muted, no zone is ever entered. The mute is set from a
+-- script's own UI (gg.music.setMuted; the jukebox tablet), never a chat command (Sag 2026-12-11: "I
+-- don't really like when there's a command for stuff").
 
 local CHECK_MS     = 1000
 local LISTEN_MS    = 100
@@ -368,18 +370,6 @@ end
 
 exports("musicSetMuted", setMuted)
 exports("musicIsMuted", function() return muted end)
-
-RegisterCommand("musicmute", function()
-    setMuted(not muted)
-    pcall(function()
-        exports[GetCurrentResourceName()]:ggNotify({
-            title = "Music", type = "info",
-            description = muted and "Jukeboxes and music zones are muted for you" or "Music zones are on again",
-        })
-    end)
-end, false)
-
-TriggerEvent("chat:addSuggestion", "/musicmute", "Mute or unmute jukeboxes and music zones for you")
 
 --------------------------------------------------
 -- MARK: Server
