@@ -20,6 +20,11 @@ local library, byId = {}, {}
 local zones = {}
 
 --- The server's clock in seconds. Every start time and serverNow is on it.
+-- Volume, Bass and Sub: { low, high, default }, the speaker system's car ranges (eq-controls.tsx).
+local EQ = { volume = { 0, 100, 50 }, bass = { -10, 10, 0 }, sub = { 0, 10, 0 } }
+local EQ_GAP_MS = 200   -- at most five EQ states a second per zone
+local EQ_REACH = 5.0    -- metres past the zone's range a player may still change it from
+
 local function clock()
     return GetGameTimer() / 1000.0
 end
@@ -129,6 +134,7 @@ local function stateOf(zone)
         serverNow = now,
         label     = zone.label,
         volume    = zone.volume,
+        eq        = { volume = zone.eq.volume, bass = zone.eq.bass, sub = zone.eq.sub },
     }
 end
 
@@ -342,7 +348,8 @@ exports("musicZone", function(zoneId, def)
     local fresh = zone == nil
 
     if fresh then
-        zone = { id = id, owner = GetInvokingResource() or RESOURCE, enabled = true, queue = {}, bag = {}, token = 0 }
+        zone = { id = id, owner = GetInvokingResource() or RESOURCE, enabled = true, queue = {}, bag = {}, token = 0,
+            eq = { volume = EQ.volume[3], bass = EQ.bass[3], sub = EQ.sub[3] } }
         zones[id] = zone
     end
 
@@ -448,6 +455,87 @@ exports("musicUnqueue", function(zoneId, index)
 
     table.remove(zone.queue, index)
     publish(zone)
+
+    return true
+end)
+
+--------------------------------------------------
+-- MARK: Volume, Bass and Sub
+--------------------------------------------------
+
+-- The zone's shared sound, like a car's in the speaker system (Sag 2026-12-11: "players should be able to
+-- adjust the volume as well. Same like the speaker system ... the bass ... the subwoofer boost"): whole
+-- steps in its ranges, synced to everyone in the zone state (state.eq), and played by the page with its
+-- curves (web/src/lib/music.ts eqStages). Volume 50 is the zone's own volume; Sub 0 is no boost.
+local function nearZone(zone, source)
+    local ped = GetPlayerPed(source)
+
+    if not ped or ped == 0 then return false end
+
+    local at = GetEntityCoords(ped)
+
+    -- No position known for the player (no OneSync): the job's own check decides.
+    if not at or (at.x == 0 and at.y == 0 and at.z == 0) then return true end
+
+    for _, speaker in ipairs(zone.speakers) do
+        local dx, dy, dz = at.x - speaker.x, at.y - speaker.y, at.z - speaker.z
+
+        if math.sqrt(dx * dx + dy * dy + dz * dz) <= zone.range + EQ_REACH then return true end
+    end
+
+    return false
+end
+
+-- A slider dragged sends many changes: the newest goes out, at most one state every EQ_GAP_MS.
+local function publishEq(zone)
+    if zone.eqWaiting then return end
+
+    local since = GetGameTimer() - (zone.eqAt or -EQ_GAP_MS)
+
+    if since >= EQ_GAP_MS then
+        zone.eqAt = GetGameTimer()
+
+        return publish(zone)
+    end
+
+    zone.eqWaiting = true
+
+    SetTimeout(EQ_GAP_MS - since, function()
+        zone.eqWaiting = nil
+
+        if zones[zone.id] ~= zone then return end
+
+        zone.eqAt = GetGameTimer()
+        publish(zone)
+    end)
+end
+
+--- source (optional): the player changing it, who must be within the zone's range of a speaker.
+exports("musicSetEq", function(zoneId, eq, source)
+    local id   = zoneKey(zoneId)
+    local zone = id and zones[id]
+
+    if not zone then return false, "no_zone" end
+    if type(eq) ~= "table" then return false, "bad_eq" end
+
+    source = tonumber(source)
+
+    if source and not nearZone(zone, source) then return false, "too_far" end
+
+    local changed = false
+
+    for key, range in pairs(EQ) do
+        if eq[key] ~= nil then
+            local value = math.floor(clamp(eq[key], range[1], range[2], zone.eq[key]) + 0.5)
+
+            if value ~= zone.eq[key] then
+                zone.eq[key] = value
+                changed = true
+            end
+        end
+    end
+
+    if changed then publishEq(zone) end
 
     return true
 end)
