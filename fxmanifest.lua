@@ -29,6 +29,8 @@ files {
     'modules/**/shared.lua',
     'web/dist/index.html',
     'web/dist/**/*',
+    -- The music library (core/server/music.lua): the songs, their list and covers, played by the page.
+    'media/music/*',
 }
 
 shared_scripts {
