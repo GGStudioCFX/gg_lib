@@ -33,5 +33,54 @@
         "title": "One Cool Minute",
         "artist": "Loyalty Freak Music",
         "length": 193
+    },
+    {
+        "id": "holiznaraps-when-you-see-me-now",
+        "file": "holiznaraps-when-you-see-me-now.mp3",
+        "title": "When You See Me Now",
+        "artist": "HoliznaRAPS",
+        "length": 221
+    },
+    {
+        "id": "holizna-hard-mode",
+        "file": "holizna-hard-mode.mp3",
+        "title": "Hard Mode",
+        "artist": "HoliznaCC0",
+        "length": 180
+    },
+    {
+        "id": "holizna-earth",
+        "file": "holizna-earth.mp3",
+        "title": "Earth",
+        "artist": "HoliznaCC0",
+        "length": 200
+    },
+    {
+        "id": "holizna-punk",
+        "file": "holizna-punk.mp3",
+        "title": "Punk",
+        "artist": "HoliznaCC0",
+        "length": 132
+    },
+    {
+        "id": "loyalty-freak-summer-pride",
+        "file": "loyalty-freak-summer-pride.mp3",
+        "title": "Summer Pride",
+        "artist": "Loyalty Freak Music",
+        "length": 173
+    },
+    {
+        "id": "loyalty-freak-cant-stop-my-feet",
+        "file": "loyalty-freak-cant-stop-my-feet.mp3",
+        "title": "Can't Stop My Feet !",
+        "artist": "Loyalty Freak Music",
+        "length": 186
+    },
+    {
+        "id": "holizna-retro-synths",
+        "file": "holizna-retro-synths.mp3",
+        "title": "Retro Synths",
+        "artist": "HoliznaCC0",
+        "length": 223
     }
 ]
