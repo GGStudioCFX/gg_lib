@@ -1,1 +1,37 @@
-[]
+[
+    {
+        "id": "loyalty-freak-high-technologic-beat-explosion",
+        "file": "loyalty-freak-high-technologic-beat-explosion.mp3",
+        "title": "High Technologic Beat Explosion",
+        "artist": "Loyalty Freak Music",
+        "length": 221
+    },
+    {
+        "id": "holizna-classic",
+        "file": "holizna-classic.mp3",
+        "title": "Classic",
+        "artist": "HoliznaCC0",
+        "length": 150
+    },
+    {
+        "id": "loyalty-freak-monarch-of-the-street",
+        "file": "loyalty-freak-monarch-of-the-street.mp3",
+        "title": "Monarch of the street",
+        "artist": "Loyalty Freak Music",
+        "length": 224
+    },
+    {
+        "id": "holizna-make-funk",
+        "file": "holizna-make-funk.mp3",
+        "title": "Make Funk",
+        "artist": "HoliznaCC0",
+        "length": 163
+    },
+    {
+        "id": "loyalty-freak-one-cool-minute",
+        "file": "loyalty-freak-one-cool-minute.mp3",
+        "title": "One Cool Minute",
+        "artist": "Loyalty Freak Music",
+        "length": 193
+    }
+]
