@@ -140,7 +140,8 @@ local function shapeOf(zone)
         speakers[index] = { x = at.x, y = at.y, z = at.z }
     end
 
-    return { speakers = speakers, range = zone.range, volume = zone.volume, rolloff = zone.rolloff, label = zone.label, rooms = zone.rooms }
+    return { speakers = speakers, range = zone.range, volume = zone.volume, rolloff = zone.rolloff, label = zone.label, rooms = zone.rooms,
+        neighbours = zone.neighbours }
 end
 
 local function publish(zone)
@@ -319,6 +320,8 @@ end)
 --- range = 30.0, volume = 0.7, autoplay = true, label, rolloff = 0.5, rooms }. rooms: the room name(s) or
 --- hash(es) the speakers play in, inside the interior they sit in; given, the music is heard fully only in
 --- those rooms, muffled through an open way into them, and nowhere else (core/client/music.lua).
+--- neighbours = "muffled": the interior's other rooms hear it through the walls too, heavily muffled
+--- ("silent", the default: they hear it only through an open way in).
 exports("musicZone", function(zoneId, def)
     local id = zoneKey(zoneId)
 
@@ -350,6 +353,8 @@ exports("musicZone", function(zoneId, def)
     zone.autoplay = def.autoplay ~= false
     zone.label    = type(def.label) == "string" and def.label or nil
     zone.rooms    = roomsOf(def.rooms)
+    -- Heard in the interior's other rooms through the walls (muffled), or not at all ("silent", the default).
+    zone.neighbours = zone.rooms and def.neighbours == "muffled" and "muffled" or nil
 
     publishShape(zone)
 

@@ -6,7 +6,10 @@
 -- A zone that names its rooms (def.rooms) is heard as gg_speakersystem hears a source behind a
 -- different room (acoustics.lua listener): fully in those rooms; through an opening into them (a
 -- portal of the interior, its door open: the line of sight to it is clear) muffled as a wall of
--- 0.5, and from the opening's direction; anywhere else not at all.
+-- 0.5, and from the opening's direction. Elsewhere in the same interior (a shut door, through walls) a
+-- zone with neighbours = "muffled" is heard heavily muffled from the nearest opening (walls 1: about
+-- 700 Hz at 28 %); with the default ("silent") not at all. Outside the interior, only through an open
+-- way within PORTAL_REACH. The page glides between these, never stepping.
 --
 -- Cost: with no zone anywhere nothing runs. With zones, one distance check a second; only while a
 -- zone is in range does the listener go to the page, ten times a second, and only when it changed.
@@ -22,6 +25,7 @@ local MARGIN       = 5.0   -- metres past a zone's range before the page lets it
 local PROBE_MS     = 250
 local PORTAL_REACH = 20.0  -- metres from an opening into a zone's rooms that it is still heard through
 local PORTAL_WALLS = 0.5   -- acoustics.lua: "a different interior is behind a wall even through an open doorway"
+local THROUGH_WALLS = 1.0  -- no open way (neighbours = "muffled"): the page plays it at about 700 Hz, 28 %
 local LOS_FLAGS    = 17    -- world and objects (a shut door blocks), as acoustics.lua
 local LOS_OPTIONS  = 6
 local MUTE_KVP     = "music_muted"
@@ -216,9 +220,9 @@ local function hearing(id, shape, ped, eye, now)
     if place.open then return nil end
     if not place.ready then return { silent = true } end
 
-    local room = 0
+    local room, inside = 0, GetInteriorFromEntity(ped) == place.interior
 
-    if GetInteriorFromEntity(ped) == place.interior then
+    if inside then
         room = GetInteriorRoomIndexByHash(place.interior, GetRoomKeyFromEntity(ped))
 
         if place.named[room] then
@@ -240,9 +244,28 @@ local function hearing(id, shape, ped, eye, now)
 
     local probe = place.probe
 
+    -- Elsewhere in the interior with no open way (def.neighbours = "muffled"): through the walls, heavily
+    -- muffled, from the nearest opening into the zone's rooms (this room's own, else any).
+    local function quiet()
+        if not (inside and shape.neighbours == "muffled") then return { silent = true } end
+
+        local from, fromDistance, any, anyDistance = nil, math.huge, nil, math.huge
+
+        for _, opening in ipairs(place.openings) do
+            local distance = #(opening.at - eye)
+
+            if opening.room == room and distance < fromDistance then from, fromDistance = opening, distance end
+            if distance < anyDistance then any, anyDistance = opening, distance end
+        end
+
+        local at = (from or any) and (from or any).at
+
+        return { walls = THROUGH_WALLS, via = at and { x = round(at.x, 0.05), y = round(at.y, 0.05), z = round(at.z, 0.05) } or nil }
+    end
+
     if not best then
         probe.clear = nil
-        return { silent = true }
+        return quiet()
     end
 
     if probe.handle then
@@ -263,7 +286,7 @@ local function hearing(id, shape, ped, eye, now)
         return { walls = PORTAL_WALLS, via = { x = round(best.at.x, 0.05), y = round(best.at.y, 0.05), z = round(best.at.z, 0.05) } }
     end
 
-    return { silent = true }
+    return quiet()
 end
 
 --------------------------------------------------
@@ -394,7 +417,8 @@ RegisterNetEvent("gg_lib:music:zone", function(id, shape)
 
     shapes[id] = { speakers = speakers, range = shape.range or 30.0, volume = shape.volume or 0.7,
         rolloff = shape.rolloff, label = shape.label,
-        rooms = type(shape.rooms) == "table" and #shape.rooms > 0 and shape.rooms or nil }
+        rooms = type(shape.rooms) == "table" and #shape.rooms > 0 and shape.rooms or nil,
+        neighbours = shape.neighbours == "muffled" and "muffled" or nil }
 
     -- Moved or turned up while being heard: the page takes the new shape at once.
     if near[id] then SendNUIMessage({ action = "music:zone", data = { id = id, zone = shapeForPage(shapes[id]) } }) end
