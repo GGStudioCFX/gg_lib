@@ -169,6 +169,7 @@ local function enter()
     cursor = true
 
     SetNuiFocus(true, true)
+    GG_ESC.guard(true, "particles")
 
     watchCursor()
 
@@ -186,6 +187,7 @@ local function exit()
     cursor = true
 
     SetNuiFocus(hadFocus, hadFocus)
+    GG_ESC.guard(false, "particles")
 
     SendNUIMessage({ action = "particle_open", data = { OPEN = false } })
 end

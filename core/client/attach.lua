@@ -850,6 +850,7 @@ local function enter()
     cursor = true
 
     SetNuiFocus(true, true)
+    GG_ESC.guard(true, "attach")
 
     watchCursor()
 
@@ -1025,6 +1026,7 @@ exit = function()
     state.vehicleBone = nil
 
     SetNuiFocus(hadFocus, hadFocus)
+    GG_ESC.guard(false, "attach")
 
     SendNUIMessage({ action = "attach_open", data = { OPEN = false } })
 

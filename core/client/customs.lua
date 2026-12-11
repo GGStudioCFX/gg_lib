@@ -103,6 +103,8 @@ local function blockInput(on)
 
     blocking = on
 
+    GG_ESC.guard(on, "customs")
+
     if not on then return end
 
     CreateThread(function()

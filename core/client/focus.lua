@@ -37,6 +37,7 @@ function GG_VIEWER.open(name)
     cursor  = true
 
     SetNuiFocus(true, true)
+    GG_ESC.guard(true, "viewer")
 
     CreateThread(function()
         while current == name do
@@ -68,6 +69,7 @@ function GG_VIEWER.close()
     cursor  = true
 
     SetNuiFocus(true, true)
+    GG_ESC.guard(false, "viewer")
 end
 
 function GG_VIEWER.release()
@@ -75,6 +77,7 @@ function GG_VIEWER.release()
     cursor  = true
 
     SetNuiFocus(false, false)
+    GG_ESC.guard(false, "viewer")
 end
 
 function GG_VIEWER.isOpen()

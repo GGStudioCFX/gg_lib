@@ -16,6 +16,7 @@ end
 gg.nui.toggle = function(bool, focus)
     focus = focus or {}
     SetNuiFocus(focus[1] or bool, focus[2] or bool)
+    if gg.ui then gg.ui.escGuard(bool, "nui") end
 
     busy = bool and true or false
 
