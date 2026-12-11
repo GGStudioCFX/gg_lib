@@ -5,11 +5,11 @@ gg.ui = gg.ui or {}
 --------------------------------------------------
 
 -- While this resource's UI, menu or camera view is open, Esc and the pause key go to it and not to
--- the pause menu, and for about 400 ms after it closes too: a page lets go of the focus when Esc
--- goes down, and the game opens the pause menu when the key comes back up.
+-- the pause menu, and after it closes too, until Esc is let go and 400 ms more: a page lets go of
+-- the focus when Esc goes down, and the game opens the pause menu when the key comes back up.
 --
 --   gg.ui.escGuard(true[, key])   hold, once per key (default "default"): holding twice is one hold
---   gg.ui.escGuard(false[, key])  let go; the pause menu stays shut about 400 ms longer
+--   gg.ui.escGuard(false[, key])  let go; the pause menu stays shut until Esc is up and 400 ms more
 --   gg.ui.holdPause(ms)           keep it shut for ms (default 400, at most 5000), e.g. after an Esc close
 --   gg.ui.escHeld()               true while any GG surface holds it
 --

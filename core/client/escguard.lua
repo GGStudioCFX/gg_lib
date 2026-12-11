@@ -5,7 +5,8 @@
 -- One guard for every GG surface: while anything holds it, and for a moment after a hold lets go,
 -- Esc and the pause key (controls 199 and 200) never open the pause menu. A page drops the NUI
 -- focus when Esc goes down and the game opens the pause menu when the key comes back up, so every
--- release keeps the guard on a little longer, long enough to cover that key-up.
+-- release keeps the guard on until Esc (or P) is let go and 400 ms more, however long it is held
+-- (the rule the dev copy's editor.lua guard had since 2026-11-25, S230).
 --
 --   exports.gg_lib:escGuard(on, key)  hold (true) or let go (false). One hold per resource and key
 --                                     (key defaults to "default"): setting it twice is still one
@@ -26,10 +27,13 @@ local MAX_MS  = 5000
 
 local holds   = {}     -- "resource/key" -> the resource holding it
 local tailTo  = 0      -- game timer the hold after a release runs to
+local quietTo = 0      -- and while it runs, TAIL_MS past the last frame a pause key was down
 local running = false
 
 local function held()
-    return next(holds) ~= nil or GetGameTimer() < tailTo
+    local now = GetGameTimer()
+
+    return next(holds) ~= nil or now < tailTo or now < quietTo
 end
 
 -- One thread, and only while something holds the guard.
@@ -40,8 +44,16 @@ local function run()
 
     CreateThread(function()
         while held() do
+            local now = GetGameTimer()
+
             for index = 1, #PAUSE do
-                DisableControlAction(0, PAUSE[index], true)
+                local control = PAUSE[index]
+
+                DisableControlAction(0, control, true)
+
+                if IsDisabledControlPressed(0, control) or IsDisabledControlJustReleased(0, control) then
+                    quietTo = now + TAIL_MS
+                end
             end
 
             if IsPauseMenuActive() then SetPauseMenuActive(false) end
