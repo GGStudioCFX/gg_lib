@@ -28,8 +28,9 @@ can change it.
 | `es` | Español | translated |
 | `fr` | Français | translated |
 | `nl` | Nederlands | translated |
+| `pl` | Polski | translated (new in 1.1.5) |
 | `pt-br` | Português (Brasil) | translated |
-| `lv` | Latviešu | translated (new in 1.1.3) |
+| `lv` | Latviešu | translated |
 | `ja` | 日本語 | translated |
 | `zh-cn` | 简体中文 | translated |
 
