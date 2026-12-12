@@ -1,9 +1,19 @@
 {
     "label": "gg_hunting",
     "resource": "gg_hunting",
-    "latest": "3.0.2",
+    "latest": "3.0.6",
     "url": "https://discord.gg/2HJTnEjSkR",
     "updates": [
+        {
+            "version": "3.0.6",
+            "at": 1797081070,
+            "kind": "feature",
+            "important": false,
+            "title": "Polish language",
+            "changes": [
+                "Polski is a language you can pick in /ggsettings. Needs gg_lib 1.1.5."
+            ]
+        },
         {
             "version": "3.0.2",
             "at": 1796642683,
