@@ -56,6 +56,7 @@ though individual scripts may, so follow each one's own notes.
 | [Daily reset](docs/daily-reset.md) | The clock every script's daily counters share |
 | [Screenshots](docs/screenshots.md) | Saving vehicle photos locally or with FiveManage |
 | [Images](docs/images.md) | Keeping pictures in the database instead of image files |
+| [Server map](docs/servermap.md) | Showing the map your server streams in a script's own map |
 | [Home feed](docs/feed.md) | Publishing the home page, the shop and the update logs |
 | [Support bundle](docs/support.md) | One click to copy what a ticket needs: versions, the server console and what a script printed |
 
