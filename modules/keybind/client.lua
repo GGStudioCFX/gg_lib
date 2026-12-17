@@ -91,7 +91,10 @@ function gg.keybind.register(data)
 
     if binds[data.id] then return binds[data.id].key end
 
-    local command = ("+%s_%s"):format(GetCurrentResourceName(), data.id)
+    -- data.command keeps an existing command name (a key first made by another resource keeps the
+    -- player's own binding, which GTA saves by command name).
+    local name = data.command or ("%s_%s"):format(GetCurrentResourceName(), data.id)
+    local command = "+" .. name
 
     RegisterCommand(command, function()
         if IsPauseMenuActive() then return end
@@ -99,7 +102,7 @@ function gg.keybind.register(data)
         if data.pressed then pcall(data.pressed) end
     end, false)
 
-    RegisterCommand(("-%s_%s"):format(GetCurrentResourceName(), data.id), function()
+    RegisterCommand("-" .. name, function()
         if IsPauseMenuActive() then return end
 
         if data.released then pcall(data.released) end
@@ -121,7 +124,7 @@ function gg.keybind.register(data)
 
     SetTimeout(500, function()
         TriggerEvent("chat:removeSuggestion", ("/%s"):format(command))
-        TriggerEvent("chat:removeSuggestion", ("/-%s_%s"):format(GetCurrentResourceName(), data.id))
+        TriggerEvent("chat:removeSuggestion", "/-" .. name)
     end)
 
     return binds[data.id].key

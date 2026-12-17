@@ -1,44 +1,62 @@
 {
-    "publishedAt": 1792075444,
-    "version": "1.0.20",
-    "ticker": [
-        "Speaker System 1.0.0: speakers, light rigs and car tablets",
-        {
-            "soon": "Speaker System drops today at 12 PM ET",
-            "releaseAt": 1791648000
-        },
-        "gg_lib 1.0.16: Quasar Smartphone V3 and PRO phone support",
-        "Comment on the release post in Discord for a chance to win the upcoming Coil Cab"
-    ],
+    "publishedAt": 1794702705,
+    "version": "1.1.5",
+    "ticker": [],
     "links": {
-        "discord": "https://discord.gg/DqMXJzATph",
+        "discord": "https://discord.gg/2HJTnEjSkR",
         "store": "https://www.ggstudio.store"
     },
-    "featured": "speaker-system-1-0",
+    "featured": "racing-system-1-0",
     "promos": [
+        {
+            "id": "racing-system-1-0",
+            "kind": "release",
+            "title": "Racing System",
+            "tag": "Racing System",
+            "resource": "gg_racing",
+            "icon": "fa-flag-checkered",
+            "accent": "#0BFAC4",
+            "body": "Street races on tracks your racers build, contracts across the map, fifteen arena circuits with loops and boost pads, a Racing Garage with real upgrades, crews and City Events on the hour, all run from one tablet. Early access is open now.",
+            "at": 1793183867,
+            "image": "https://dunb17ur4ymx4.cloudfront.net/packages/images/9801295ac254bfc5a76a9a4debbcd1154924bc20.jpg",
+            "url": "https://www.ggstudio.store/scripts/racing",
+            "cta": "View on the store"
+        },
+        {
+            "id": "weather-system-1-0",
+            "kind": "release",
+            "title": "Weather System",
+            "tag": "Weather System",
+            "icon": "fa-cloud-sun",
+            "accent": "#41A9FF",
+            "body": "One time and weather for every player, with ten sky looks, Starfall, Aurora and Meteors at night, a Hurricane that crosses the city and earthquakes that shake the streets. Admins run it from /weather, every setting is in Script Studio, and it is free.",
+            "at": 1792771143,
+            "image": "https://dunb17ur4ymx4.cloudfront.net/packages/images/835b92c78bcdff10ae6214436db2664553d0cef1.png",
+            "url": "https://www.ggstudio.store/scripts/weathersystem",
+            "cta": "View on the store"
+        },
         {
             "id": "speaker-system-1-0",
             "kind": "release",
-            "title": "Speaker System 1.0.0",
+            "title": "Speaker System",
             "tag": "Speaker System",
             "icon": "fa-volume-high",
             "accent": "#1ED760",
             "body": "Handheld speakers, placed stereos, beam and strobe lights that keep time with the music, and car dash tablets with an optional subwoofer. Everything is played and linked from the Speaker Connect phone app, and every setting is in Script Studio.",
-            "version": "1.0.0",
             "at": 1791628088,
             "releaseAt": 1791648000,
+            "image": "https://dunb17ur4ymx4.cloudfront.net/packages/images/8896a28a344b399c23ec71f5d388ef3486cf2f14.png",
             "url": "https://www.ggstudio.store/scripts/speakers",
             "cta": "View on the store"
         },
         {
             "id": "taxi-2-0",
             "kind": "release",
-            "title": "Taxi Job 2.0.4",
-            "tag": "Advanced Taxi Job",
+            "title": "Taxi Job V2",
+            "tag": "Taxi Job",
             "icon": "fa-taxi",
             "accent": "#fcba03",
-            "body": "Saved settings stay saved, company creation follows your settings, and GKS Phone joins the supported phones. Global Job Requirement is optional and off by default. Update Taxi Job and gg_lib together, including the bundled Taxi props.",
-            "version": "2.0.4",
+            "body": "A complete FiveM taxi job featuring a custom MLO, taxi organizations, phone app, in-game Taxi Creator, progression, achievements, leaderboards, and player-driven rides.",
             "at": 1789473628,
             "image": "https://dunb17ur4ymx4.cloudfront.net/packages/images/fc2c56be6f8e2146f4a059a4513cc6c987364bac.png",
             "url": "https://www.ggstudio.store/scripts/taxi-job",
@@ -65,7 +83,7 @@
             "at": 1787598000,
             "endsAt": 1789502400,
             "image": "https://picsum.photos/seed/gg-giveaway/1400/600",
-            "url": "https://discord.gg/DqMXJzATph",
+            "url": "https://discord.gg/2HJTnEjSkR",
             "cta": "Join the Discord"
         },
         {
@@ -74,7 +92,7 @@
             "title": "Support has moved to Discord",
             "body": "Tickets, updates and drops all go through the server now. The old support email is closed.",
             "at": 1787407200,
-            "url": "https://discord.gg/DqMXJzATph",
+            "url": "https://discord.gg/2HJTnEjSkR",
             "cta": "Join the Discord"
         },
         {

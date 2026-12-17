@@ -53,10 +53,11 @@ gg.phone.mail = function()
     return false
 end
 
--- The only number export is client-side, so the server asks here.
+-- The only number export is client-side, so the server asks here. Every script registers
+-- this same name and the first answer wins: never 'busy'.
 gg.callback.register("gg_lib:phone:number", function()
     return gg.phone.number()
-end)
+end, { busy = false })
 
 --------------------------------------------------
 -- MARK: Custom apps

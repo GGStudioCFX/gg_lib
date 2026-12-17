@@ -21,6 +21,11 @@ gg.vehicleManager.spawnVehicle = function(model, cb, coords, isnetworked, telepo
     if cb then cb(veh) end
 end
 
+-- Vouching for a car is the server's word, never a player's (modules/vehicleManager/server.lua).
+gg.vehicleManager.vouch = function()
+    error("gg.vehicleManager.vouch runs on the server only: call it from your server code after checking the car", 2)
+end
+
 gg.vehicleManager.removeVehicle = function(entity)
     gg.cleanup.forget(entity)
 

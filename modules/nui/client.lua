@@ -13,6 +13,15 @@ gg.nui.isBusy = function()
     return busy
 end
 
+-- Copies text to the player's clipboard through gg_lib's page; false when there is nothing to copy.
+gg.nui.clipboard = function(text)
+    if GetResourceState("gg_lib") ~= "started" then return false end
+
+    local ok, done = pcall(function() return exports.gg_lib:ggClipboard(text) end)
+
+    return ok and done == true
+end
+
 gg.nui.toggle = function(bool, focus)
     focus = focus or {}
     SetNuiFocus(focus[1] or bool, focus[2] or bool)

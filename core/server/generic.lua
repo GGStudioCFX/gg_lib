@@ -6,6 +6,7 @@ local PSEUDO = GenericSettings.resource
 
 local groups = {
     { id = "job_panel", label = "Job Panel", icon = "fa-briefcase", help = "Shared placement for every script that uses the job panel." },
+    { id = "job_blips",  label = "Job Blips",  icon = "fa-location-dot", help = "The Jobs heading in the pause map legend. Each GG job puts its places under it from its own General settings; other scripts can join with exports.gg_lib:jobBlip(blip, name)." },
     { id = "appearance", label = "Appearance", icon = "fa-palette" },
     { id = "general",    label = "General",    icon = "fa-sliders" },
     { id = "popup",      label = "Popups",     icon = "fa-comment",   help = "gg.popup, shared by every script that shows one" },
@@ -299,6 +300,20 @@ define("general.currency_type", {
     options = currency_options,
 })
 
+-- Money only: dirty money is an item on most servers, so a script hands it out
+-- as one. A script can still send its own payouts somewhere else.
+define("general.money_account", {
+    group   = "general",
+    label   = "Money Goes To",
+    help    = "Where money a GG script pays out lands: in the pocket (Cash) or straight in the Bank. A script can pick its own.",
+    type    = "enum",
+    default = "cash",
+    options = {
+        { value = "cash", label = "Cash" },
+        { value = "bank", label = "Bank" },
+    },
+})
+
 -- Never listed. It only records that the first-run questions were answered,
 -- so accepting every default still counts as having been asked.
 define("general.setup_done", {
@@ -335,6 +350,25 @@ define("general.number_format", {
     },
 })
 
+-- Read once a session by gg_lib (core/client/servermap.lua) for every GG map that shows it.
+define("general.server_map", {
+    group   = "general",
+    label   = "Server's Own Map",
+    help    = "GG maps show the map your server streams for the pause menu, a map pack's too, read once a session. Off: they show Rockstar's own map.",
+    type    = "boolean",
+    default = true,
+})
+
+-- For a HUD with no bridge: modules/hud sends it when no bridged HUD is running.
+define("general.hud_event", {
+    group      = "general",
+    label      = "Custom HUD Event",
+    help       = "Only for a HUD gg_lib does not support: GG scripts send this client event with false to hide it and true to show it again. Leave empty to send nothing.",
+    type       = "string",
+    max_length = 128,
+    default    = "hud:client:ToggleHud",
+})
+
 local bridgeManifest do
     local raw = LoadResourceFile(GetCurrentResourceName(), "bridge/manifest.lua")
     local chunk = raw and load(raw, "@bridge/manifest.lua", "t")
@@ -360,6 +394,7 @@ for _, category in ipairs(bridgeManifest.category_order or {}) do
 end
 
 local NOTIFY_OPTIONS = {
+    { value = "gg",         label = "GG Studio" },
     { value = "ox",         label = "ox_lib" },
     { value = "qb",         label = "qb-core" },
     { value = "esx",        label = "es_extended" },
@@ -387,38 +422,41 @@ define("interface.notifications", {
     help    = "Who draws gg.display.notify. Every GG script uses this one.",
     type    = "enum",
     options = NOTIFY_OPTIONS,
-    default = "ox",
+    default = "gg",
 })
 
 define("interface.progressbar", {
     group   = "interface",
     label   = "Progress Bars",
-    help    = "Who draws gg.display.ProgressBar.",
+    help    = "Who draws gg.display.progress (and the older ProgressBar).",
     type    = "enum",
     options = BAR_OPTIONS,
-    default = "ox",
+    default = "gg",
 })
 
+-- "auto" stays valid for servers that saved it; it means GG UI now and is not offered.
 define("interface.contextmenu", {
     group   = "interface",
-    label   = "Context Menu",
-    help    = "Who draws gg.menu -- menus, inputs and alerts.",
+    label   = "Menus",
+    help    = "Who draws gg.menu: side menus, input dialogs and confirm cards.",
     type    = "enum",
     options = {
-        { value = "auto",   label = "Auto detect" },
+        { value = "gg",     label = "GG UI" },
         { value = "ox",     label = "ox_lib" },
         { value = "lation", label = "lation_ui" },
+        { value = "qb",     label = "qb-menu" },
+        { value = "auto",   label = "Auto detect" },
     },
-    default = "auto",
+    default = "gg",
 })
 
 define("interface.textui", {
     group   = "interface",
     label   = "Text UI",
-    help    = "Who draws gg.display.DoTextui, the prompt shown near an interaction.",
+    help    = "Who draws gg.display.textUI, the prompt shown near an interaction.",
     type    = "enum",
     options = BAR_OPTIONS,
-    default = "ox",
+    default = "gg",
 })
 
 define("interface.ox_progress_style", {
@@ -497,6 +535,47 @@ define("popup.panel_height", {
     suffix  = "%",
 })
 
+-- Read live by gg.blip.job (modules/blip/client.lua) in every GG job, and by exports.gg_lib:jobBlip
+-- (core/client/jobblips.lua) for other scripts. Each job's own General settings say whether its
+-- blips go under the heading.
+define("job_blips.heading", {
+    group      = "job_blips",
+    label      = "Heading Name",
+    help       = "The heading job blips sit under in the pause map legend: Jobs, then Bus Driver, Garbage Collector and the rest.",
+    type       = "string",
+    max_length = 24,
+    default    = "Jobs",
+})
+
+define("job_blips.slot", {
+    group   = "job_blips",
+    label   = "Legend Slot",
+    help    = "The legend slot the heading uses (12 to 133). Change it only if another script already shows a different heading in this slot.",
+    type    = "number",
+    default = 121,
+    min     = 12,
+    max     = 133,
+    step    = 1,
+})
+
+define("job_blips.prefix", {
+    group   = "job_blips",
+    label   = "Name Prefix",
+    help    = "For a job whose blips are not under the heading: start their names with the text below so they still sort together (Job: Bus Driver).",
+    type    = "boolean",
+    default = false,
+})
+
+define("job_blips.prefix_text", {
+    group      = "job_blips",
+    label      = "Prefix Text",
+    help       = "Goes in front of the job's name, followed by a space.",
+    type       = "string",
+    max_length = 16,
+    default    = "Job:",
+    depends    = { path = "job_blips.prefix", equals = true },
+})
+
 define("debug.enabled", {
     group   = "developer",
     label   = "Debug Mode",
@@ -508,15 +587,17 @@ define("debug.enabled", {
 define("reset.daily_time", {
     group   = "reset",
     label   = "Daily Reset Time",
-    help    = "Time of day daily progress rolls over, on a 24 hour clock.",
+    help    = "Time of day daily progress rolls over, on a 24 hour clock, in the Time Zone under General.",
     type    = "time",
     default = "00:00",
 })
 
+-- Under General: the daily reset reads it, and so does any script that follows
+-- real time (Weather System's Real Time), so it is the server's zone, not the reset's.
 define("reset.timezone", {
-    group   = "reset",
-    label   = "Reset Timezone",
-    help    = "Which zone the reset time is measured in.",
+    group   = "general",
+    label   = "Time Zone",
+    help    = "Your server's time zone, for the daily reset and any script that follows real time.",
     type    = "enum",
     default = "CST",
     options = timezone_options,
@@ -624,6 +705,14 @@ define("screenshot.upload_key", {
     default     = "",
 })
 
+define("screenshot.greenscreen", {
+    group   = "screenshot",
+    label   = "Green Screen Cutout",
+    help    = "On, the vehicle is cut out onto a see-through background, glass and green paint included. Off, the picture keeps what the camera sees around the Capture Spot.",
+    type    = "boolean",
+    default = true,
+})
+
 define("screenshot.location", {
     group   = "screenshot",
     label   = "Capture Spot",
@@ -636,7 +725,22 @@ local function encode(value)
     return json.encode({ v = value })
 end
 
+-- Rows and revision stay in memory once read. Every write below updates
+-- them too, so reads never go back to the database.
+local stored = { overrides = nil, revision = nil, generation = 0 }
+
+-- The tables are made by core/server/database.lua; a read before that fails on a new database.
+local function waitForTables()
+    while not Database.isReady() do Wait(0) end
+end
+
 local function loadOverrides()
+    if stored.overrides then return stored.overrides end
+
+    waitForTables()
+
+    local generation = stored.generation
+
     local rows = MySQL.query.await(
         "SELECT path, value FROM gg_studio_settings WHERE resource = ?",
         { PSEUDO }
@@ -651,32 +755,74 @@ local function loadOverrides()
         end
     end
 
+    -- A write that landed while this read was in flight wins.
+    if rows and generation == stored.generation then stored.overrides = loaded end
+
     return loaded
 end
 
 local function loadRevision()
+    if stored.revision then return stored.revision end
+
+    waitForTables()
+
+    local generation = stored.generation
+
     local rows = MySQL.query.await(
         "SELECT revision FROM gg_studio_settings_meta WHERE resource = ?",
         { PSEUDO }
     )
 
+    local revision = 0
+
     if rows and rows[1] then
-        return tonumber(rows[1].revision) or 0
+        revision = tonumber(rows[1].revision) or 0
+    elseif rows then
+        MySQL.insert.await(
+            "INSERT IGNORE INTO gg_studio_settings_meta (resource, revision) VALUES (?, 0)",
+            { PSEUDO }
+        )
     end
 
-    MySQL.insert.await(
-        "INSERT IGNORE INTO gg_studio_settings_meta (resource, revision) VALUES (?, 0)",
-        { PSEUDO }
-    )
+    if rows and generation == stored.generation then stored.revision = revision end
 
-    return 0
+    return revision
 end
 
 local function bumpRevision()
+    stored.generation = stored.generation + 1
+
+    if stored.revision then stored.revision = stored.revision + 1 end
+
     MySQL.query.await(
         "UPDATE gg_studio_settings_meta SET revision = revision + 1 WHERE resource = ?",
         { PSEUDO }
     )
+end
+
+local function storeWritten(set, removed)
+    stored.generation = stored.generation + 1
+
+    local overrides = stored.overrides
+    if not overrides then return end
+
+    for path, value in pairs(set or {}) do overrides[path] = settings.deepCopy(value) end
+    for _, path in ipairs(removed or {}) do overrides[path] = nil end
+end
+
+--- Drops what is held, for rows written somewhere else.
+function GenericSettings.invalidate()
+    stored.overrides = nil
+    stored.revision = nil
+    stored.generation = stored.generation + 1
+end
+
+function GenericSettings.revision()
+    return loadRevision()
+end
+
+local function copyOf(value)
+    return type(value) == "table" and settings.deepCopy(value) or value
 end
 
 function GenericSettings.get(path)
@@ -688,7 +834,7 @@ function GenericSettings.get(path)
 
     if value ~= nil then
         local ok, result = settings.validate(def, value)
-        if ok then return result end
+        if ok then return copyOf(result) end
     end
 
     return settings.deepCopy(def.default)
@@ -763,7 +909,7 @@ function GenericSettings.describe()
 
     return {
         resource = PSEUDO,
-        label    = "Generic Settings",
+        label    = "Shared Settings",
         setup    = GenericSettings.needsSetup(),
         icon     = "fa-layer-group",
         order    = 1000,
@@ -859,8 +1005,23 @@ exports("ggGenericFetch", function()
     return GenericSettings.snapshot()
 end)
 
+-- Every joining player asks for this; it is built once per write.
+local clientCopy = { generation = -1, payload = nil }
+
 GGCallback.register("gg_lib:generic:snapshot", function()
-    return true, forClients(GenericSettings.snapshot())
+    if clientCopy.payload and clientCopy.generation == stored.generation then
+        return true, clientCopy.payload
+    end
+
+    local generation = stored.generation
+    local payload = forClients(GenericSettings.snapshot())
+
+    -- Only kept when both parts came from memory, not a failed read.
+    if stored.overrides and stored.revision and generation == stored.generation then
+        clientCopy = { generation = generation, payload = payload }
+    end
+
+    return true, payload
 end)
 
 AddEventHandler("onResourceStop", function(resource)
@@ -910,7 +1071,10 @@ function GenericSettings.apply(changes, actor, expectedRevision)
 
     if next(errors) then return false, errors end
 
-    local previous = loadOverrides()
+    local held = loadOverrides()
+    local previous = {}
+
+    for path in pairs(accepted) do previous[path] = held[path] end
 
     local queries = {}
 
@@ -936,6 +1100,8 @@ function GenericSettings.apply(changes, actor, expectedRevision)
         print(("^1[gg_lib] failed to persist generic settings: %s^0"):format(err))
         return false, { _ = "database write failed" }
     end
+
+    storeWritten(accepted)
 
     local history = {}
     for path, value in pairs(accepted) do
@@ -965,7 +1131,10 @@ function GenericSettings.reset(paths, actor)
 
     if #targets == 0 then return true, {} end
 
-    local previous = loadOverrides()
+    local held = loadOverrides()
+    local previous = {}
+
+    for index = 1, #targets do previous[targets[index]] = held[targets[index]] end
 
     local placeholders = string.rep("?", #targets, ",")
     local values = { PSEUDO }
@@ -985,6 +1154,8 @@ function GenericSettings.reset(paths, actor)
         print(("^1[gg_lib] failed to reset generic settings: %s^0"):format(err))
         return false, { _ = "database write failed" }
     end
+
+    storeWritten(nil, targets)
 
     local history = {}
     for index = 1, #targets do
@@ -1025,7 +1196,10 @@ local function reconcileStoredRows()
                         { path, PSEUDO, old })
 
                     if ok then
-                        loaded[path] = loaded[old]
+                        local moved = loaded[old]
+
+                        storeWritten({ [path] = moved }, { old })
+                        loaded[path] = moved
                         loaded[old] = nil
                         if loaded["debug.enabled"] == true then
                             print(("[gg_lib] [DEBUG] generic settings: migrated stored override '%s' -> '%s'"):format(old, path))
@@ -1080,6 +1254,7 @@ function GenericSettings.prune(actor)
         return false, { _ = "database write failed" }
     end
 
+    storeWritten(nil, targets)
     orphanedGeneric = {}
     print(("[gg_lib] %s pruned %d orphaned generic override(s)"):format(actor or "console", #targets))
 
@@ -1087,6 +1262,8 @@ function GenericSettings.prune(actor)
 end
 
 AddEventHandler("gg_lib:database:ready", function()
+    -- Migrations may have changed rows read before the tables were ready.
+    GenericSettings.invalidate()
     loadRevision()
     reconcileStoredRows()
 

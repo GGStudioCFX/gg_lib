@@ -8,6 +8,12 @@ local catalogue = nil
 local byHash    = nil
 local resolved  = false
 
+-- On a player's game the list is asked for the first time something reads it,
+-- never while the script loads: every script asking at once on join sent the
+-- whole list (about 95 KB, paced) to the same player twenty times over.
+-- Set further down on the client; nil on the server, which builds it itself.
+local wake = nil
+
 function gg.vehicles.normalize(row)
     if type(row) ~= "table" then return nil end
 
@@ -127,7 +133,9 @@ local function build()
 end
 
 function gg.vehicles.all()
-    if not resolved and gg.context == "server" then build() end
+    if not resolved then
+        if gg.context == "server" then build() elseif wake then wake() end
+    end
 
     return catalogue or {}
 end
@@ -139,7 +147,9 @@ function gg.vehicles.get(model)
 end
 
 function gg.vehicles.fromHash(hash)
-    if not resolved and gg.context == "server" then build() end
+    if not resolved then
+        if gg.context == "server" then build() elseif wake then wake() end
+    end
 
     local vehicle = byHash and byHash[hash]
 
@@ -188,6 +198,8 @@ function gg.vehicles.categories()
 end
 
 function gg.vehicles.ready()
+    if not resolved and wake then wake() end
+
     return resolved
 end
 
@@ -196,6 +208,8 @@ function gg.vehicles.await(timeout)
 
     while not resolved do
         if GetGameTimer() > deadline then return false end
+
+        if wake then wake() end
 
         Wait(100)
     end
@@ -238,23 +252,66 @@ if gg.context == "server" then
         end
     end)
 else
-    function gg.vehicles.refresh()
-        local ok, rows = pcall(GGCallback.await, CHANNEL)
+    -- After a failed ask the next one waits 2 s, then 4 s, 8 s ... up to a minute,
+    -- a little off the even second so scripts that failed together do not ask together.
+    local RETRY_FIRST, RETRY_MOST = 2000, 60000
 
-        if not ok or type(rows) ~= "table" then return false end
+    local fetching = false
+    local failures = 0
+    local retryAt  = 0
 
+    local function pull()
+        local called, rows, code = pcall(GGCallback.await, CHANNEL)
         local list = {}
 
-        for _, vehicle in pairs(rows) do list[#list + 1] = vehicle end
+        if called and type(rows) == "table" then
+            for _, vehicle in pairs(rows) do list[#list + 1] = vehicle end
+        end
+
 
         return absorb(list)
     end
 
-    CreateThread(function()
-        for _ = 1, WARM_TRIES do
-            if gg.vehicles.refresh() then return end
+    -- One ask at a time; the caller has set fetching.
+    local function fetch()
+        local ran, landed = pcall(pull)
 
-            Wait(1000)
+        landed = ran and landed == true
+
+        if landed then
+            failures, retryAt = 0, 0
+        else
+            failures = failures + 1
+
+            local wait = math.min(RETRY_FIRST * 2 ^ (failures - 1), RETRY_MOST)
+
+            retryAt = GetGameTimer() + math.floor(wait * (0.75 + math.random() * 0.5))
         end
-    end)
+
+
+        fetching = false
+
+        return landed
+    end
+
+    -- First use, or a retry that is due: ask in the background, never blocking the reader.
+    wake = function()
+        if fetching or GetGameTimer() < retryAt then return end
+
+        fetching = true
+        CreateThread(fetch)
+    end
+
+    function gg.vehicles.refresh()
+        -- A refresh while an ask is out waits for that ask instead of sending another.
+        if fetching then
+            while fetching do Wait(100) end
+
+            return resolved
+        end
+
+        fetching = true
+
+        return fetch()
+    end
 end

@@ -180,7 +180,8 @@ end
 if not GG_PHONE_NUMBER_CALLBACK then
     GG_PHONE_NUMBER_CALLBACK = true
 
+    -- Every script registers this same name and the first answer wins: never 'busy'.
     gg.callback.register("gg_lib:phone:number", function(source)
         return gg.phone.number(source)
-    end)
+    end, { busy = false })
 end

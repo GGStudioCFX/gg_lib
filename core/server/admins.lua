@@ -146,9 +146,40 @@ local ACE_ROLES = {
     ["qbcore.admin"]     = "admin",
     ["qbx.god"]          = "admin",
     ["qbx.admin"]        = "admin",
+    -- The stock server.cfg gives its admin group every command this way.
+    ["command"]          = "admin",
     ["group.mod"]        = "moderator",
     ["group.moderator"]  = "moderator",
 }
+
+-- Players logged in to the txAdmin menu as an admin, by server id. txAdmin's own resource
+-- (monitor) tells us; anything else sending the event is ignored.
+local txAdmins = {}
+
+-- Each player's role, kept for ROLE_FOR ms. Scripts ask on every door, zone and menu check, and a fresh answer reads
+-- every identifier, a dozen ACEs and the framework (ticket 216, 2026-11-21: a casino asked for every player and
+-- suite every 15 s, which hitched Qbox servers 300-1000 ms). A grant, role change, revoke, txAdmin login or framework
+-- restart forgets them all, and a player leaving forgets theirs, as server ids are reused.
+local ROLE_FOR = 5000
+local remembered = {} -- [server id] = { role = role or false, till = GetGameTimer() ms }
+
+local function forgetRoles()
+    remembered = {}
+end
+
+AddEventHandler("txAdmin:events:adminAuth", function(data)
+    if GetInvokingResource() ~= "monitor" or type(data) ~= "table" then return end
+
+    local player = tonumber(data.netid)
+
+    if player == -1 then
+        txAdmins = {}
+    elseif player then
+        txAdmins[player] = data.isAdmin == true or nil
+    end
+
+    forgetRoles()
+end)
 
 local FRAMEWORK_GROUPS = {
     superadmin = "admin",
@@ -164,21 +195,50 @@ local function running(name)
     return state == "started" or state == "starting"
 end
 
+-- The framework's shared object, fetched once per framework start. Fetching it copies the whole core across
+-- resources (every player, the shared items, vehicles, jobs and gangs): 30-77 ms a call on a Qbox server (ticket 216).
+-- Its functions stay callable, so the copy is kept; a failed call or a framework start or stop fetches it again.
+local FRAMEWORKS = { es_extended = true, ["qb-core"] = true, qbx_core = true }
+local cores = {}
+
+local function coreOf(name, fetch)
+    if cores[name] == nil then
+        local ok, core = pcall(fetch)
+
+        if not (ok and type(core) == "table") then return nil end
+
+        cores[name] = core
+    end
+
+    return cores[name]
+end
+
+local function frameworkChanged(name)
+    if not FRAMEWORKS[name] then return end
+
+    cores = {}
+    forgetRoles()
+end
+
+AddEventHandler("onResourceStart", frameworkChanged)
+AddEventHandler("onResourceStop", frameworkChanged)
+
 local function frameworkGroup(source)
     if running("es_extended") then
+        local core = coreOf("es_extended", function() return exports.es_extended:getSharedObject() end)
         local ok, group = pcall(function()
-            local core = exports.es_extended:getSharedObject()
-            local player = core and core.GetPlayerFromId(source)
+            local player = core and core.GetPlayerFromId and core.GetPlayerFromId(source)
 
             return player and player.getGroup and player.getGroup()
         end)
 
+        if not ok then cores.es_extended = nil end
         if ok and type(group) == "string" then return group:lower() end
     end
 
     if running("qb-core") then
+        local core = coreOf("qb-core", function() return exports["qb-core"]:GetCoreObject() end)
         local ok, group = pcall(function()
-            local core = exports["qb-core"]:GetCoreObject()
             if not (core and core.Functions and core.Functions.GetPermission) then return nil end
 
             local held = core.Functions.GetPermission(source)
@@ -194,6 +254,7 @@ local function frameworkGroup(source)
             return nil
         end)
 
+        if not ok then cores["qb-core"] = nil end
         if ok and type(group) == "string" then return group:lower() end
     end
 
@@ -217,11 +278,16 @@ AddEventHandler("playerDropped", function()
     local key = Admins.license2(source)
 
     if key then announced[key] = nil end
+
+    txAdmins[tonumber(source) or -1] = nil
+    remembered[tonumber(source) or -1] = nil
 end)
 
 function Admins.serverRole(source)
     if config.auto_admin == false then return nil end
     if Admins.isConsole(source) then return nil end
+
+    if txAdmins[tonumber(source) or -1] then return "admin", "their txAdmin login" end
 
     local best, why = nil, nil
 
@@ -243,9 +309,7 @@ function Admins.serverRole(source)
     return best, why
 end
 
-function Admins.roleOf(source)
-    if Admins.isConsole(source) then return Roles.OWNER end
-
+local function freshRole(source)
     local player = tonumber(source)
 
     if player then
@@ -283,6 +347,22 @@ function Admins.roleOf(source)
     return nil
 end
 
+function Admins.roleOf(source)
+    if Admins.isConsole(source) then return Roles.OWNER end
+
+    local player = tonumber(source)
+    local now = GetGameTimer()
+    local kept = player and remembered[player]
+
+    if kept and kept.till > now then return kept.role or nil end
+
+    local role = freshRole(source)
+
+    if player then remembered[player] = { role = role or false, till = now + ROLE_FOR } end
+
+    return role
+end
+
 function Admins.can(source, action, resource)
     local role = Admins.roleOf(source)
     if not role then return false end
@@ -308,6 +388,62 @@ end)
 
 exports("ggCanEdit", function(source, resource)
     return Admins.canEdit(source, resource)
+end)
+
+local function listed(player, list)
+    if type(list) ~= "table" or not list[1] then return false end
+
+    local wanted = {}
+
+    for _, entry in ipairs(list) do
+        local key = normalize(entry)
+
+        if key then wanted[key] = true end
+    end
+
+    for _, identifier in ipairs(GetPlayerIdentifiers(player) or {}) do
+        local key = normalize(identifier)
+
+        if key and wanted[key] then return true end
+    end
+
+    return false
+end
+
+--- May `source` use one script's admin feature? `rules`:
+---   resource  the script, so a role scoped to it counts
+---   list      identifiers let in without being admins here
+---   strict    only the list gets in, admins included
+---   ace       a permission (or a list of them) that also lets someone in
+--- Returns the answer and why: console, list, admin, ace, strict or none.
+function Admins.hasAccess(source, rules)
+    if Admins.isConsole(source) then return true, "console" end
+
+    local player = tonumber(source)
+
+    if not player then return false, "none" end
+
+    rules = type(rules) == "table" and rules or {}
+
+    if listed(player, rules.list) then return true, "list" end
+    if rules.strict == true then return false, "strict" end
+    if Admins.canEdit(player, rules.resource) then return true, "admin" end
+
+    -- A permission every player holds lets no one in. The server gives everyone command.<name> for
+    -- each open command (RegisterCommand(..., false)), so a script asking for its own command's ACE
+    -- let every player in (Weather System up to 1.0.3, Hesuus 2026-11-16).
+    for _, ace in pairs(type(rules.ace) == "table" and rules.ace or { rules.ace }) do
+        if type(ace) == "string" and ace ~= "" and not IsPrincipalAceAllowed("builtin.everyone", ace)
+            and IsPlayerAceAllowed(player, ace) then
+            return true, "ace"
+        end
+    end
+
+    return false, "none"
+end
+
+exports("ggHasAccess", function(source, rules)
+    return Admins.hasAccess(source, rules)
 end)
 
 local function loadDatabase()
@@ -351,6 +487,7 @@ local function loadDatabase()
     end
 
     fromDatabase = loaded
+    forgetRoles()
 end
 
 AddEventHandler("gg_lib:database:ready", loadDatabase)
@@ -369,6 +506,7 @@ function Admins.grant(identifier, name, grantedBy, role)
     if not ok then return false end
 
     fromDatabase[identifier] = { name = name or identifier, role = role }
+    forgetRoles()
 
     return true
 end
@@ -385,6 +523,7 @@ function Admins.setRole(identifier, role)
     if not ok then return false, "the database refused the change" end
 
     current.role = role
+    forgetRoles()
 
     return true
 end
@@ -396,6 +535,7 @@ function Admins.revoke(identifier)
     if not ok then return false end
 
     fromDatabase[identifier] = nil
+    forgetRoles()
 
     return true
 end

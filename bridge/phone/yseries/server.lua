@@ -93,6 +93,8 @@ if not GG_PHONE_SERVER_RELAY then
     end)
 end
 
+-- Every script registers this same name and the first answer wins, so it is never 'busy':
+-- one script's ask must not be refused because another's is still in flight.
 gg.callback.register("gg_lib:phone:number", function(source)
     return gg.phone.number(source)
-end)
+end, { busy = false })

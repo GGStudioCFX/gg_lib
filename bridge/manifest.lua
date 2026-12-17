@@ -7,6 +7,8 @@ return {
             "qb-core",
         },
         inventory = {
+            -- First: CodeM's Inventory AIO answers to ox_inventory's name, so its own bridge has to win.
+            "codem-inventoryv2",
             "ak47_qb_inventory",
             "ak47_inventory",
             "jaksam_inventory",
@@ -19,6 +21,8 @@ return {
             "jpr-inventory",
             "tgiann-inventory",
             "one_inventory",
+            "hex_4_inventory",
+            "wasabi_inventory",
             "ox_inventory",
             "qb-inventory",
         },
@@ -29,6 +33,8 @@ return {
             "qb-target",
         },
         dispatch = {
+            -- First: if it answers to another dispatch's name, its own bridge still wins.
+            "codem-dispatchv2",
             "cd_dispatch",
             "ps-dispatch",
             "qs-dispatch",
@@ -55,6 +61,7 @@ return {
             "lc_fuel",
             "ps-fuel",
             "qb-fuel",
+            "qb-sna-fuel",
             "qs-fuelstations",
             "rcore_fuel",
             "okokGasStation",
@@ -71,6 +78,8 @@ return {
             "jpr-phonesystem",
             "roadphone",
             "codem-phone",
+            "17mov_Phone",
+            "apex_phone",
             "qs-smartphone-pro",
             "qs-smartphone",
             "yseries",
@@ -78,8 +87,18 @@ return {
             "yflip-phone",
             "lb-phone",
         },
+        tablet = {
+            "sd-tablet",
+            "lb-tablet",
+        },
+        -- Door locks (bridge/doorlock): one door lock resource, never required.
+        doorlock = {
+            "ox_doorlock",
+        },
         keys = {
             "p_vehiclekeys",
+            -- Before qbx/qb: JG also answers to both names (provide).
+            "jg-vehiclekeys",
             "qbx_vehiclekeys",
             "qb-vehiclekeys",
             "qs-vehiclekeys",
@@ -129,12 +148,19 @@ return {
         },
     },
 
-    category_order = { "framework", "inventory", "target", "dispatch", "fuel", "keys", "phone", "hud" },
+    -- sd-phone also answers to lb-phone's name (and lb-tablet's) while the real one is missing. A server
+    -- that runs the real lb-phone beside it keeps sd-phone for sd-tablet, so lb-phone is the phone.
+    beside = {
+        phone = { ["sd-phone"] = "lb-phone" },
+    },
 
+    category_order = { "framework", "inventory", "target", "dispatch", "fuel", "keys", "phone", "tablet", "doorlock", "hud" },
+
+    -- No target is required: without one gg.target answers with gg_lib's own press-E interaction
+    -- (bridge/target/_native). Sag 2026-11-23: "we don't need a target resource".
     required = {
         framework = true,
         inventory = true,
-        target    = true,
     },
 
     client_only = {

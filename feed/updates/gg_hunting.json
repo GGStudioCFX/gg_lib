@@ -1,9 +1,52 @@
 {
     "label": "gg_hunting",
     "resource": "gg_hunting",
-    "latest": "2.1.9",
-    "url": "https://discord.gg/DqMXJzATph",
+    "latest": "3.0.6",
+    "url": "https://discord.gg/2HJTnEjSkR",
     "updates": [
+        {
+            "version": "3.0.6",
+            "at": 1797081070,
+            "kind": "feature",
+            "important": false,
+            "title": "Polish language",
+            "changes": [
+                "Polski is a language you can pick in /ggsettings. Needs gg_lib 1.1.5."
+            ]
+        },
+        {
+            "version": "3.0.2",
+            "at": 1796642683,
+            "kind": "fix",
+            "important": true,
+            "title": "Crossbow, pelt and rental fixes",
+            "changes": [
+                "Crossbow bolts stick where you aim and no longer reload nonstop.",
+                "Collect Pelt, lodge seat and lodge rental bay fixes. Needs gg_lib 1.1.0."
+            ]
+        },
+        {
+            "version": "3.0.1",
+            "at": 1796574178,
+            "kind": "fix",
+            "important": true,
+            "title": "License options and weapon fixes",
+            "changes": [
+                "Licenses can come from an MDT, City Hall or your own item. Needs gg_lib 1.1.0.",
+                "Weapon finishes gone; Ridgeline, Fowler, Grizzly, Whisper and lodge seat fixes."
+            ]
+        },
+        {
+            "version": "3.0.0",
+            "at": 1796433580,
+            "kind": "major",
+            "important": true,
+            "title": "Hunting System V3",
+            "changes": [
+                "Bird hunting, new weapons, traps, a lodge and meat locker, and a new tablet.",
+                "Every setting in /ggsettings. Needs gg_lib 1.1.0; ox_lib is no longer needed."
+            ]
+        },
         {
             "version": "2.1.9",
             "at": 1791906005,

@@ -1,7 +1,7 @@
 {
     "library": "gg_lib",
     "source": "bridge/manifest.lua",
-    "total": 110,
+    "total": 121,
     "categories": [
         {
             "id": "framework",
@@ -18,12 +18,14 @@
             "id": "inventory",
             "label": "Inventories",
             "required": true,
-            "count": 14,
+            "count": 17,
             "resources": [
                 "ak47_inventory",
                 "ak47_qb_inventory",
                 "codem-inventory",
+                "codem-inventoryv2",
                 "core_inventory",
+                "hex_4_inventory",
                 "jaksam_inventory",
                 "jpr-inventory",
                 "lj-inventory",
@@ -33,13 +35,14 @@
                 "ps-inventory",
                 "qb-inventory",
                 "qs-inventory",
-                "tgiann-inventory"
+                "tgiann-inventory",
+                "wasabi_inventory"
             ]
         },
         {
             "id": "target",
             "label": "Target systems",
-            "required": true,
+            "required": false,
             "count": 4,
             "resources": [
                 "lation_interact",
@@ -52,10 +55,11 @@
             "id": "dispatch",
             "label": "Dispatch",
             "required": false,
-            "count": 17,
+            "count": 18,
             "resources": [
                 "bub-mdt",
                 "cd_dispatch",
+                "codem-dispatchv2",
                 "dusa_dispatch",
                 "emergencydispatch",
                 "fd_dispatch",
@@ -77,7 +81,7 @@
             "id": "fuel",
             "label": "Fuel",
             "required": false,
-            "count": 15,
+            "count": 16,
             "resources": [
                 "bigDaddy-Fuel",
                 "cdn-fuel",
@@ -89,6 +93,7 @@
                 "ox_fuel",
                 "ps-fuel",
                 "qb-fuel",
+                "qb-sna-fuel",
                 "qs-fuelstations",
                 "rcore_fuel",
                 "Renewed-Fuel",
@@ -100,13 +105,14 @@
             "id": "keys",
             "label": "Vehicle keys",
             "required": false,
-            "count": 18,
+            "count": 19,
             "resources": [
                 "0r-vehiclekeys",
                 "bhd_garage",
                 "brutal_keys",
                 "cd_garage",
                 "F_RealCarKeysSystem",
+                "jg-vehiclekeys",
                 "mk_vehiclekeys",
                 "mono_carkeys",
                 "MrNewbVehicleKeys",
@@ -126,8 +132,10 @@
             "id": "phone",
             "label": "Phones",
             "required": false,
-            "count": 12,
+            "count": 14,
             "resources": [
+                "17mov_Phone",
+                "apex_phone",
                 "codem-phone",
                 "gksphone",
                 "jpr-phonesystem",
@@ -140,6 +148,25 @@
                 "yflip-phone",
                 "yphone",
                 "yseries"
+            ]
+        },
+        {
+            "id": "tablet",
+            "label": "Tablets",
+            "required": false,
+            "count": 2,
+            "resources": [
+                "lb-tablet",
+                "sd-tablet"
+            ]
+        },
+        {
+            "id": "doorlock",
+            "label": "Door locks",
+            "required": false,
+            "count": 1,
+            "resources": [
+                "ox_doorlock"
             ]
         },
         {

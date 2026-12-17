@@ -240,7 +240,7 @@ function Logs.page(opts)
 
     local ok, rows = pcall(MySQL.query.await, ([[
         SELECT kind, id, resource, subject, event, who, character_name, identifier, old_value, new_value, data,
-               DATE_FORMAT(at, '%%Y-%%m-%%d %%H:%%i') AS at
+               DATE_FORMAT(at, '%%Y-%%m-%%d %%H:%%i') AS at, UNIX_TIMESTAMP(at) AS ts
         FROM (%s) AS merged
         ORDER BY at DESC, id DESC
         LIMIT ? OFFSET ?
@@ -318,6 +318,8 @@ function Logs.page(opts)
             identifier = row.identifier,
             data       = row.data,
             at         = row.at,
+            -- Unix seconds: the page shows each admin the time in their own zone.
+            ts         = tonumber(row.ts),
             old        = preview(old),
             new        = preview(new),
             old_full   = expand(old),

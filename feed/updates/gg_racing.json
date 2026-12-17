@@ -1,0 +1,132 @@
+{
+    "label": "gg_racing",
+    "resource": "gg_racing",
+    "latest": "1.0.10",
+    "url": "https://discord.gg/2HJTnEjSkR",
+    "updates": [
+        {
+            "version": "1.0.10",
+            "at": 1794418494,
+            "kind": "feature",
+            "important": false,
+            "title": "Car Classes: set any car's class",
+            "changes": [
+                "Keys work with plate-keyed key scripts like cd_garage.",
+                "Translated text fits the tablet, and garage cars keep their colour."
+            ]
+        },
+        {
+            "version": "1.0.9",
+            "at": 1794058555,
+            "kind": "feature",
+            "important": false,
+            "title": "Grids up to 256 racers",
+            "changes": [
+                "Racers past a grid's places start stacked from pole, phased, in races and the arena.",
+                "Tablet: ToggleUI and IsUIOpen exports, plus open, close and toggle events."
+            ]
+        },
+        {
+            "version": "1.0.8",
+            "at": 1793623619,
+            "kind": "feature",
+            "important": false,
+            "title": "Event cash prizes",
+            "changes": [
+                "Event Cash Prize: cash for City and Arena Event finishers, by place.",
+                "Money settings say XNT or Credits, not $.",
+                "Track pictures can be taken from up to 1 km."
+            ]
+        },
+        {
+            "version": "1.0.7",
+            "at": 1793535081,
+            "kind": "feature",
+            "important": false,
+            "title": "Garage invites",
+            "changes": [
+                "Invite racers into your garage from the exit door. Guests can look round.",
+                "Clean test runs on circuit tracks now count, so they can go up to Global."
+            ]
+        },
+        {
+            "version": "1.0.6",
+            "at": 1793375396,
+            "kind": "fix",
+            "important": false,
+            "title": "Track test runs fix",
+            "changes": [
+                "A test run driven to the finish no longer fails as off route when the builder's line missed part of the roads."
+            ]
+        },
+        {
+            "version": "1.0.5",
+            "at": 1793354485,
+            "kind": "fix",
+            "important": true,
+            "title": "Account creation fix",
+            "changes": [
+                "Racers can make an account on servers that also run Boosting.",
+                "Servers without Boosting no longer say the account failed when it was made."
+            ]
+        },
+        {
+            "version": "1.0.4",
+            "at": 1793320078,
+            "kind": "fix",
+            "important": false,
+            "title": "Area checkpoints on the tablet",
+            "changes": [
+                "Tracks with Area checkpoints show under Mine and get the Tested mark after a test run.",
+                "The arcade rests an add-on car for a day if games keep dropping on it."
+            ]
+        },
+        {
+            "version": "1.0.3",
+            "at": 1793277118,
+            "kind": "fix",
+            "important": false,
+            "title": "Car class rating optimized",
+            "changes": [
+                "Car classes and PI are now rated on the server instead of in each player's game.",
+                "Custom handling set after a car spawns is picked up once racers drive it."
+            ]
+        },
+        {
+            "version": "1.0.2",
+            "at": 1793200322,
+            "kind": "fix",
+            "important": false,
+            "title": "Simpler setup",
+            "changes": [
+                "Docs link and a shorter README in !SETUP",
+                "gg_racing_props starts in any order"
+            ]
+        },
+        {
+            "version": "1.0.1",
+            "at": 1793183867,
+            "kind": "fix",
+            "important": false,
+            "title": "City Events, joining and phasing",
+            "changes": [
+                "City Event cards show the class, laps and Ranked before the grid opens, and say when you have no car for that class.",
+                "Join puts you in with the car you sit in when it fits the race. On foot or in the wrong car, the tablet says what to do.",
+                "Phasing is only between racers in the same race. Police and everyone else can still hit them.",
+                "Fixed: a new race flashing as gone, all-black track pictures, Global refusing tracks built with track-kit props, arena time trials from the garage and the garage computer's top bar.",
+                "City Event Counts For Rating now sits next to City Event Class. Update gg_lib to 1.0.24 for the Script Studio layout fixes."
+            ]
+        },
+        {
+            "version": "1.0.0",
+            "at": 1793140595,
+            "kind": "major",
+            "important": true,
+            "title": "Racing System early access",
+            "changes": [
+                "Street races, contracts and City Events across the map, a track builder with over 50 props, Global tracks every server shares, the Racing Garage with upgrades, arena races and arcade machines, all on one tablet.",
+                "Needs gg_lib 1.0.23 or newer."
+            ]
+        }
+    ]
+}

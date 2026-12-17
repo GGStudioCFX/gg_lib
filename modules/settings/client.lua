@@ -6,6 +6,28 @@ local function channel(name)
 end
 
 local revision = -1
+local onDefaults = false -- gave up waiting and runs on defaults until the server's set lands
+
+-- The server's set has landed (not the defaults this runs on while it waits). gg.ready waits for it.
+function settings.fromServer()
+    return revision >= 0
+end
+
+-- A pull that fails is tried again after 1 s, then 2 s, 4 s ... up to 30 s, each
+-- a little off the even second so the scripts on one client do not all ask on
+-- the same tick, and given up after GIVE_UP_MS.
+local GIVE_UP_MS = 60000
+
+local function retryWait(try)
+    local wait = math.min(1000 * 2 ^ (try - 1), 30000)
+
+    return math.floor(wait * (0.75 + math.random() * 0.5))
+end
+
+-- Once running on defaults: about every 30 s until the server's set lands.
+local function lateWait()
+    return math.floor(30000 * (0.75 + math.random() * 0.5))
+end
 
 local function pullSnapshot()
     local ok, payload = GGCallback.await(channel("snapshot"))
@@ -16,6 +38,53 @@ local function pullSnapshot()
     settings.resolve(payload.values or {})
 
     return true
+end
+
+local function same(a, b)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+
+    for key, value in pairs(a) do
+        if not same(value, b[key]) then return false end
+    end
+
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+
+    return true
+end
+
+-- After a missed change the whole set is read again, and only what differs
+-- from what is running is applied, defaults included for cleared ones.
+local resyncing = false
+
+local function resync()
+    if resyncing then return end
+    resyncing = true
+
+    local called, ok, payload = pcall(GGCallback.await, channel("snapshot"))
+
+    resyncing = false
+
+    if not called or not ok or type(payload) ~= "table" then return end
+    if (payload.revision or 0) <= revision then return end
+
+    -- revision is -1 while running on defaults, so the first set from the server always lands.
+    local stored = payload.values or {}
+    local moved = {}
+
+    for path, def in pairs(settings.schema) do
+        if not settings.isSecret(path) then
+            local value = stored[path]
+            if value == nil then value = settings.deepCopy(def.default) end
+
+            if not same(value, settings.read(path)) then moved[path] = value end
+        end
+    end
+
+    revision = payload.revision or 0
+    settings.applyLive(moved)
 end
 
 AddEventHandler("gg_lib:settings:rowAction", function(resource, id, row, token)
@@ -87,38 +156,105 @@ RegisterNetEvent(channel("sync"), function(payload)
     if type(payload) ~= "table" then return end
     if payload.resource ~= RESOURCE then return end
 
+    -- On defaults because the server was still loading: one change says it is ready, so
+    -- read the whole set now instead of applying only this part of it.
+    if onDefaults and revision < 0 then
+        CreateThread(resync)
+        return
+    end
+
     if payload.revision and payload.revision <= revision then return end
+
+    -- A large change travels paced and can land after a later one.
+    if payload.revision and revision >= 0 and payload.revision > revision + 1 then
+        CreateThread(resync)
+        return
+    end
 
     revision = payload.revision or revision
     settings.applyLive(payload.values or {})
 end)
 
 CreateThread(function()
-    for _ = 1, 20 do
+    local started, try = GetGameTimer(), 0
+
+    repeat
         if pullSnapshot() then return end
-        Wait(1000)
+
+        try = try + 1
+        Wait(retryWait(try))
+    until GetGameTimer() - started > GIVE_UP_MS
+
+    gg.print.warn("Settings are not ready on the server yet; running on defaults until they are")
+
+    onDefaults = true
+    settings.resolve({})
+
+    -- The server can take longer than a minute to load a script's settings (a boot with many
+    -- scripts, a live restart). Keep asking, slowly, and switch to them when they land.
+    while revision < 0 do
+        Wait(lateWait())
+
+        if revision < 0 then resync() end
     end
 
-    gg.print.warn("Could not pull settings from the server; running on defaults")
-
-    settings.resolve({})
+    onDefaults = false
 end)
 
 RegisterNetEvent("gg_lib:generic:sync", function(payload)
     settings.generic.apply(payload)
 end)
 
-CreateThread(function()
-    for _ = 1, 20 do
-        local called, ok, payload = pcall(GGCallback.await, "gg_lib:generic:snapshot")
+-- gg_lib holds one copy for every script on this client; an older gg_lib
+-- without it is asked directly, as before.
+AddEventHandler("gg_lib:generic:ready", function(payload)
+    if type(payload) == "table" then settings.generic.apply(payload) end
+end)
 
-        if called and ok and type(payload) == "table" then
+local function sharedGeneric()
+    local ok, payload = pcall(function()
+        return exports.gg_lib:ggGenericSnapshot()
+    end)
+
+    if not ok then return nil, true end
+
+    return type(payload) == "table" and payload or nil, false
+end
+
+-- gg_lib's copy is read locally every second; only an older gg_lib without it
+-- makes this script ask the server, and then less often each time.
+CreateThread(function()
+    local started, try, askAt = GetGameTimer(), 0, 0
+
+    repeat
+        local payload, missing = sharedGeneric()
+
+        if payload then
             settings.generic.apply(payload)
             return
         end
 
-        Wait(1000)
-    end
+        if missing then
+            if GetGameTimer() >= askAt then
+                local called, ok, answer = pcall(GGCallback.await, "gg_lib:generic:snapshot")
 
-    gg.print.warn("Could not pull generic settings from gg_lib; cfg.generic is empty")
+                if called and ok and type(answer) == "table" then
+                    settings.generic.apply(answer)
+                    return
+                end
+
+                try = try + 1
+                askAt = GetGameTimer() + retryWait(try)
+            end
+        elseif settings.generic.isResolved() then
+            return
+        end
+
+        Wait(1000)
+    until GetGameTimer() - started > GIVE_UP_MS
+
+    if settings.generic.isResolved() then return end
+
+    -- gg_lib keeps asking the server; its gg_lib:generic:ready (above) applies them when they land.
+    gg.print.warn("General settings are not ready yet; they apply as soon as gg_lib has them")
 end)

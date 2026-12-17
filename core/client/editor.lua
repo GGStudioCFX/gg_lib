@@ -17,29 +17,52 @@ RegisterNUICallback("settings_position_preview", function(data, cb)
     cb({ ok = open })
 end)
 
+-- The pause menu kept shut while any gg_lib UI is up, and after the last one closes until Esc (or P) is
+-- let go and PAUSE_GRACE_MS on: the Esc that closes a UI never opens the pause menu too (Sag, 2026-11-25,
+-- S230: "if they hit escape to close out, it doesn't automatically open the pause menu").
 GG_PAUSE_GUARD = GG_PAUSE_GUARD or { holders = 0 }
+
+local PAUSE_KEYS = { 199, 200 } -- INPUT_FRONTEND_PAUSE (P, Esc), INPUT_FRONTEND_PAUSE_ALTERNATE (Esc)
+local PAUSE_GRACE_MS = 400
 
 function GG_PAUSE_GUARD.acquire()
     GG_PAUSE_GUARD.holders = GG_PAUSE_GUARD.holders + 1
 
-    if GG_PAUSE_GUARD.holders > 1 then return end
+    if GG_PAUSE_GUARD.running then return end
+
+    GG_PAUSE_GUARD.running = true
 
     CreateThread(function()
-        while GG_PAUSE_GUARD.holders > 0 do
-            DisableControlAction(0, 199, true)
-            DisableControlAction(0, 200, true)
+        local quiet = 0
+
+        while true do
+            local now = GetGameTimer()
+
+            for _, control in ipairs(PAUSE_KEYS) do
+                DisableControlAction(0, control, true)
+
+                if IsDisabledControlPressed(0, control) or IsDisabledControlJustReleased(0, control) then
+                    quiet = now + PAUSE_GRACE_MS
+                end
+            end
 
             if IsPauseMenuActive() then
                 SetFrontendActive(false)
             end
 
+            if GG_PAUSE_GUARD.holders <= 0 and now >= math.max(quiet, GG_PAUSE_GUARD.after or 0) then break end
+
             Wait(0)
         end
+
+        GG_PAUSE_GUARD.running = false
     end)
 end
 
 function GG_PAUSE_GUARD.release()
     GG_PAUSE_GUARD.holders = math.max(0, GG_PAUSE_GUARD.holders - 1)
+
+    if GG_PAUSE_GUARD.holders == 0 then GG_PAUSE_GUARD.after = GetGameTimer() + PAUSE_GRACE_MS end
 end
 
 RegisterNetEvent("gg_lib:settings:access", function(data)
@@ -47,23 +70,78 @@ RegisterNetEvent("gg_lib:settings:access", function(data)
     SetNuiFocus(true, true)
     GG_PAUSE_GUARD.acquire()
 
+    data = type(data) == "table" and data or {}
+
     SendNUIMessage({
         action = "settings_access",
         data = {
-            IDENTIFIER = data and data.identifier or "",
-            FILE       = data and data.file or "",
+            IDENTIFIER = data.identifier or "",
+            FILE       = data.file or "",
+            COMMAND    = data.command,
+            LABEL      = data.label,
+            ICON       = data.icon,
+            WHERE      = data.where,
+            STRICT     = data.strict == true,
+            STORE      = data.store,
+            WORDS      = data.words,
+            THEME      = data.theme,
         },
     })
 end)
 
+-- The stamps of what the page already holds, so the server only sends what
+-- moved: per script the page and its values, plus the words and home feed.
+local held = { scripts = {}, lang = nil, home = nil }
+
+local LAST_KEY = "gg_settings_last_script"
+
+local function lastScript()
+    local value = GetResourceKvpString(LAST_KEY)
+
+    return value ~= nil and value ~= "" and value or nil
+end
+
+local function rememberLast(resource)
+    if type(resource) == "string" and resource ~= "" and resource ~= lastScript() then
+        SetResourceKvp(LAST_KEY, resource)
+    end
+end
+
+local function fetchSettings(extra)
+    local request = { holds = held.scripts, lang = held.lang, home = held.home }
+
+    for key, value in pairs(extra or {}) do request[key] = value end
+
+    local ok, payload = GGCallback.await("gg_lib:settings:fetch", request)
+
+    if not ok or type(payload) ~= "table" then return false end
+
+    for _, script in ipairs(payload.scripts or {}) do
+        if type(script) == "table" and script.page_stamp and script.values_stamp then
+            held.scripts[script.resource] = { page = script.page_stamp, values = script.values_stamp }
+        end
+    end
+
+    if payload.lang then held.lang = payload.lang end
+    if payload.home_stamp then held.home = payload.home_stamp end
+
+    return true, payload
+end
+
+-- The first open after gg_lib starts lands on the home page, so no script page is fetched for it.
+local homeFirst = true
+
 RegisterNetEvent("gg_lib:settings:open", function(data)
-    local ok, payload = GGCallback.await("gg_lib:settings:fetch")
+    local focus = data and data.focus or nil
+    local home = homeFirst and focus == nil
+    local ok, payload = fetchSettings({ want = { focus or (not home and lastScript() or nil) } })
 
     if not ok or type(payload) ~= "table" then
         GGPopup.flash("Settings are not available right now.")
         return
     end
 
+    homeFirst = false
     open = true
     SetNuiFocus(true, true)
     GG_PAUSE_GUARD.acquire()
@@ -80,6 +158,7 @@ RegisterNetEvent("gg_lib:settings:open", function(data)
             ROLE_LABEL = payload.role_label,
             TOOLS    = payload.tools,
             FOCUS    = data and data.focus or nil,
+            HOME     = home,
             UI_THEME = payload.theme,
             UI_FADE  = payload.fade,
             UI_FADE_TO = payload.fade_to,
@@ -93,8 +172,10 @@ RegisterNetEvent("gg_lib:settings:open", function(data)
     end
 end)
 
-RegisterNetEvent("gg_lib:home:feed", function(feed)
+RegisterNetEvent("gg_lib:home:feed", function(feed, stamp)
     if type(feed) ~= "table" then return end
+
+    if type(stamp) == "string" then held.home = stamp end
 
     SendNUIMessage({ action = "home_feed", data = feed })
 end)
@@ -158,7 +239,9 @@ RegisterNUICallback("settings_row_action", function(data, cb)
 
     TriggerEvent("gg_lib:settings:rowAction", resource, id, row, token)
 
-    SetTimeout(900000, function()
+    -- An hour: a row action may open the script's own editor (see
+    -- gg_lib:settings:away below) and wait while the owner works in it.
+    SetTimeout(3600000, function()
         if actionWaiting[token] then
             actionWaiting[token] = nil
             answer:resolve({ ok = false, message = "the script did not answer" })
@@ -172,6 +255,53 @@ RegisterNUICallback("settings_row_action", function(data, cb)
     end
 
     cb(answered)
+end)
+
+-- A row designer's live picture: the script's own row action turns the row as
+-- it stands into whatever its preview page draws. Quiet and quick, as it runs
+-- on every change: no popup, and a script that does not answer is a blank
+-- picture, not a wait.
+RegisterNUICallback("settings_row_preview", function(data, cb)
+    local resource = type(data) == "table" and data.resource or nil
+    local id = type(data) == "table" and data.action or nil
+    local row = type(data) == "table" and data.row or nil
+
+    if type(resource) ~= "string" or type(id) ~= "string" or type(row) ~= "table" then
+        cb({ ok = false })
+        return
+    end
+
+    actionToken = actionToken + 1
+
+    local token = actionToken
+    local answer = promise.new()
+
+    actionWaiting[token] = answer
+
+    TriggerEvent("gg_lib:settings:rowAction", resource, id, row, token)
+
+    SetTimeout(2500, function()
+        if actionWaiting[token] then
+            actionWaiting[token] = nil
+            answer:resolve({ ok = false })
+        end
+    end)
+
+    cb(Citizen.Await(answer))
+end)
+
+-- A row action that opens the script's own screen (a customizer with its
+-- own camera) steps the studio aside the way an away action does:
+-- TriggerEvent("gg_lib:settings:away", true) hides it and lets go of the
+-- keyboard and mouse; false brings it back. Client-side only.
+AddEventHandler("gg_lib:settings:away", function(away)
+    SendNUIMessage({ action = "settings_placing", data = { PLACING = away == true } })
+
+    if away == true then
+        SetNuiFocus(false, false)
+    elseif open then
+        SetNuiFocus(true, true)
+    end
 end)
 
 RegisterNUICallback("settings_model_check", function(data, cb)
@@ -285,8 +415,23 @@ RegisterNUICallback("settings_action", function(data, cb)
     cb(result)
 end)
 
-RegisterNUICallback("settings_refresh", function(_, cb)
-    local ok, payload = GGCallback.await("gg_lib:settings:fetch")
+-- Fills in scripts the rail only named: the one being opened, or all of
+-- them for a page that reads every script.
+RegisterNUICallback("settings_script", function(data, cb)
+    data = type(data) == "table" and data or {}
+
+    local want = data.all == true and "*" or (type(data.resources) == "table" and data.resources or { data.resource })
+
+    local ok, payload = fetchSettings({ want = want, only = true, force = data.force == true })
+
+    cb({ ok = ok, SCRIPTS = ok and payload.scripts or nil })
+end)
+
+RegisterNUICallback("settings_refresh", function(data, cb)
+    data = type(data) == "table" and data or {}
+
+    local resource = type(data.resource) == "string" and data.resource or nil
+    local ok, payload = fetchSettings({ want = { resource }, fresh = data.fresh == true })
 
     if not ok or type(payload) ~= "table" then
         cb({ ok = false })
@@ -411,7 +556,7 @@ local function runTest(id)
             id    = "gg_lib_bridge_test",
             title = "gg_lib",
         }, {
-            { title = "Context menus are wired up", description = "Close this to return to the editor", icon = "plug" },
+            { title = "Menus are wired up", description = "Close this to return to the editor", icon = "plug" },
         })
 
         Wait(400)
@@ -564,7 +709,9 @@ RegisterNUICallback("support_bundle", function(_, cb)
     })
 end)
 
-RegisterNUICallback("settings_close", function(_, cb)
+RegisterNUICallback("settings_close", function(data, cb)
+    if type(data) == "table" then rememberLast(data.active) end
+
     if gg and gg.tool and gg.tool.isActive() then
         cb({})
         return

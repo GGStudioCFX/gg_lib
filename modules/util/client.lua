@@ -3,25 +3,10 @@ gg.util = gg.util or {}
 gg.util.FALLBACK_VEHICLE = "sultan"
 gg.util.FALLBACK_PED     = "a_m_m_business_01"
 
+-- Older names for gg.request. They keep their old answers:
+-- loadModel and loadAnimDict say true or false, loadModelOr gives the name back.
 gg.util.loadModel = function(model)
-    if not IsModelValid(model) then
-        print(("^3[gg_lib]^7 model '%s' is not in this game"):format(tostring(model)))
-
-        return false
-    end
-
-    RequestModel(model)
-    local timeout = GetGameTimer() + 5000
-    while not HasModelLoaded(model) do
-        Wait(100)
-        if GetGameTimer() > timeout then
-            print(("^3[gg_lib]^7 model '%s' would not load in time"):format(tostring(model)))
-
-            return false
-        end
-    end
-
-    return true
+    return gg.request.model(model, 5000) ~= nil
 end
 
 gg.util.loadModelOr = function(model, fallback)
@@ -39,17 +24,7 @@ gg.util.loadModelOr = function(model, fallback)
 end
 
 gg.util.loadAnimDict = function(animDict)
-    RequestAnimDict(animDict)
-    local timeout = GetGameTimer() + 5000
-    while not HasAnimDictLoaded(animDict) do
-        Wait(100)
-        if GetGameTimer() > timeout then
-            print("^1[ERROR]^7 Animation dictionary load timed out: " .. tostring(animDict))
-            return false
-        end
-    end
-
-    return true
+    return gg.request.anim(animDict, 5000) ~= nil
 end
 
 gg.util.round = function(num, numDecimalPlaces)

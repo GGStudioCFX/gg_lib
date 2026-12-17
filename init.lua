@@ -10,9 +10,14 @@ if gg and gg.__lib == GG_LIB then
     error(("gg_lib loaded twice. Remove the duplicate '@gg_lib/init.lua' from %s/fxmanifest.lua"):format(RESOURCE))
 end
 
+-- A script with gg_lib in its fxmanifest `dependencies` never fails here: FXServer starts gg_lib
+-- first, wherever server.cfg ensures it, and holds the script back until it is up. This catches a
+-- missing gg_lib folder, or a script that loads gg_lib without listing it.
 local state = GetResourceState(GG_LIB)
-if state ~= "started" and state ~= "starting" then
-    error(("gg_lib is not started. Ensure it starts before %s in your server.cfg"):format(RESOURCE))
+if state == "missing" then
+    error(("gg_lib is not installed. Put the gg_lib folder in your resources folder for %s: https://github.com/GGStudioCFX/gg_lib/releases/latest"):format(RESOURCE))
+elseif state ~= "started" and state ~= "starting" then
+    error(("gg_lib is not started. Add 'gg_lib' to dependencies in %s/fxmanifest.lua and the server starts it first, wherever server.cfg ensures it"):format(RESOURCE))
 end
 
 local context = IsDuplicityVersion() and "server" or "client"
@@ -95,6 +100,13 @@ if context == "client" then
     local chunk = loadChunk("core/client/console.lua", moduleEnv)
 
     if chunk then pcall(chunk) end
+
+    -- A script's server sends its notices on "<script>:client:notify" (gg.display.notify(src, ...)).
+    -- It is answered here, as the script starts, so a notice shows even before the script has touched
+    -- gg.display on this client; gg.display then loads on the first one. A script must not answer it too.
+    RegisterNetEvent(RESOURCE .. ":client:notify", function(...)
+        gg.display.notify(...)
+    end)
 end
 
 local function loadDefaults()
@@ -126,6 +138,15 @@ local function loadDefaults()
         if ok then debugWanted = stored == true end
     end
 
+    -- A resource of this very name, not one that only `provide`s it.
+    local function isReal(name)
+        for index = 0, GetNumResources() - 1 do
+            if GetResourceByFindIndex(index) == name then return true end
+        end
+
+        return false
+    end
+
     local function detectBridge(category)
         local override = storedOverrides[category]
 
@@ -148,6 +169,10 @@ local function loadDefaults()
             local candidateState = GetResourceState(candidate)
 
             if candidateState == "started" or candidateState == "starting" then
+                local real = ((manifest.beside or {})[category] or {})[candidate]
+
+                if real and isReal(real) and GetResourceState(real) == "started" then candidate = real end
+
                 return candidate, { source = "detected", state = candidateState, running = true }
             end
         end
@@ -303,6 +328,40 @@ local function loadDefaults()
         return played
     end
 
+    -- No target script running: gg_lib's own press-E interaction answers from the same journal
+    -- (bridge/target/_native). Loaded once, the first time it is needed.
+    local NATIVE = { target = "bridge/target/_native/client.lua" }
+    local natives = {}
+
+    local function native(category)
+        if natives[category] == nil then
+            natives[category] = false
+
+            local chunk = NATIVE[category] and context == "client" and loadChunk(NATIVE[category], moduleEnv)
+            local ok, api = pcall(chunk or function() end)
+
+            if ok and type(api) == "table" then
+                natives[category] = api
+            elseif not ok then
+                print(("^1[gg_lib] gg_lib's own %s failed to load in %s: %s^0"):format(category, RESOURCE, api))
+            end
+        end
+
+        return natives[category] or nil
+    end
+
+    -- Gives the journal a backend -- the target script, or gg_lib's own interaction while there is
+    -- none -- and plays it in. The interaction is cleared before a target script takes over.
+    local function handTo(category, state, backend)
+        local own = natives[category]
+
+        if own and state.backend == own and backend ~= own then own.clear() end
+
+        state.backend = backend
+
+        return backend and replay(state) or 0
+    end
+
     -- Wraps whatever installBridge just put in gg[category]. A real bridge
     -- becomes the backend and the journal is played into it; the fallback is
     -- left unused, the proxies answering in its place.
@@ -313,21 +372,23 @@ local function loadDefaults()
         local state = journals[category] or { journal = {} }
         journals[category] = state
 
-        state.backend = nil
+        local backend = nil
 
         if live then
-            state.backend = {}
+            backend = {}
 
             for name, fn in pairs(api) do
-                if type(fn) == "function" then state.backend[name] = fn end
+                if type(fn) == "function" then backend[name] = fn end
             end
+        else
+            backend = native(category)
         end
 
         for name, fn in pairs(api) do
             if type(fn) == "function" then api[name] = proxy(api, state, name) end
         end
 
-        return live and replay(state) or 0
+        return handTo(category, state, backend)
     end
 
     local function installBridge(category, quiet)
@@ -496,10 +557,11 @@ local function loadDefaults()
                 local status = gg.bridge_status[category]
 
                 if status and status.loaded and gg.bridge[category] == stopped then
-                    state.backend = nil
+                    handTo(category, state, native(category))
                     status.loaded = false
 
-                    print(("^3[gg_lib] %s: %s stopped -- %s calls are held until it is back^0"):format(RESOURCE, stopped, category))
+                    print(("^3[gg_lib] %s: %s stopped -- %s calls are held until it is back%s^0"):format(RESOURCE, stopped, category,
+                        state.backend and ", gg_lib's own interaction answers meanwhile" or ""))
                 end
             end
         end)
@@ -525,6 +587,15 @@ for index = 1, GetNumResourceMetadata(RESOURCE, "gg_lib") do
         if not ok then
             print(("^1[gg_lib] module %s failed to load in %s: %s^0"):format(name, RESOURCE, err))
         end
+    end
+end
+
+-- gg.ready (modules/ready) is loaded for every script, so one whose gg_lib_version this gg_lib is too
+-- old for is said as it starts. Nothing else happens until the script calls gg.ready.
+do
+    local ok, err = pcall(runModule, "ready")
+    if not ok then
+        print(("^1[gg_lib] module ready failed to load in %s: %s^0"):format(RESOURCE, err))
     end
 end
 

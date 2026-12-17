@@ -51,6 +51,18 @@ and [export documentation](https://docs.menanak47.com/qbcore/ak47_qb_inventory/e
 
 ---
 
+## HEX Inventory
+
+`hex_4_inventory` (HEX Inventory v4) is an ESX inventory screen over ESX's own
+player items, so its bridge gives, takes and counts items through ESX's
+`xPlayer` calls, as PiotreeQ's p_bridge and Oxide's o-link do. ESX items carry
+no metadata, so scripts that need metadata fall back to plain counts. Icons
+come from `dist/img/icons/` in the HEX resource; a custom HEX image folder goes
+in **Shared Settings → Items → Item Image Path**. Its own exports only cover stashes,
+trunks and hooks ([HEX docs](https://docs.hexscripts.com/docs/hexscripts/versionfour/inventory/exports)).
+
+---
+
 ## Importing only declared modules
 
 A resource that only needs Script Studio can skip automatic bridges and gameplay
@@ -93,6 +105,21 @@ not report whether the inventory accepted the key.
 
 ---
 
+## jg-vehiclekeys
+
+JG Vehicle Keys also answers to the names `qbx_vehiclekeys` and
+`qb-vehiclekeys`, so it is detected before both and gets its own calls. A car
+the job spawned gets its key from the job's own server, so a key handed over at
+a desk works from any distance, and returning the vehicle takes the key back.
+Any other car asks JG from the player's side, which JG only allows beside the
+car.
+
+Nothing needs configuring. Start `jg-vehiclekeys` before `gg_lib` and the jobs,
+keep `qb-vehiclekeys` and `qbx_vehiclekeys` stopped, and keep its folder named
+`jg-vehiclekeys`.
+
+---
+
 ## qbx_vehiclekeys
 
 Newer `qbx_vehiclekeys` builds only hand out keys when the player is standing
@@ -103,6 +130,33 @@ the key back too.
 
 Nothing needs configuring. Start `qbx_vehiclekeys` before `gg_lib` and the
 jobs, and keep its folder named `qbx_vehiclekeys`.
+
+---
+
+## Keys for a car the server did not spawn
+
+JG Vehicle Keys and `qbx_vehiclekeys` get their keys from the script's own
+server, and only for a car that server spawned with
+`gg.vehicleManager.spawnVehicle`. A player cannot name any car on the server
+and get its keys. A car your script makes another way, such as on the
+player's side, is turned down until your server code vouches for it:
+
+```lua
+-- server side, after your own checks: the player started this job, the net id
+-- is the car you told them to make, the model is right
+gg.vehicleManager.vouch(netId)   -- true, or false when the net id is no vehicle
+```
+
+From then on the car counts as spawned by your script, and its keys are handed
+out like a spawned car's. It is forgotten when the car is deleted or removed
+with `gg.vehicleManager.removeVehicle`.
+
+`vouch` runs on the server only; called on a client it raises an error. Never
+call it straight from an event or callback with a net id a player sent. Check
+the car with your own server code first, or any player could vouch for any car
+on the server and take its keys.
+
+Needs gg_lib 1.0.33.
 
 ---
 
@@ -139,6 +193,40 @@ from one script to the next, so they stay separate files.
 
 ---
 
+## Door locks
+
+Optional. `ox_doorlock` is detected and shown on the **Bridges** page; with no
+door lock running, our scripts simply leave doors alone.
+
+A script that locks or unlocks a door names it by its ox_doorlock id or name, as
+you set it in `/doorlock`. A player using a door through one of our scripts
+still has to pass that door's groups, items or passcode.
+
+Some of our scripts set up the doors of the buildings they come with (the
+casinos' MLOs, for one). On ox_doorlock 1.21, the version Qbox ships, nothing
+can add a door while it runs except an admin's own `/doorlock` menu, so a new
+door is saved to ox_doorlock's table and ox_doorlock is started again once to
+read it, only while nobody is on the server and nothing depends on it. When
+players are on, the console says so and the doors come at the next restart.
+A door you edit in `/doorlock` afterwards is yours: our scripts never change it
+back.
+
+ox_doorlock decides who a door's jobs let in from qbx_core, es_extended, ox_core
+or nd_core. It has nothing for qb-core: there a door's jobs open nothing, and
+only its ace does (`add_ace group.admin "doorlock.<door name>" allow`).
+
+## Jobs
+
+A script that runs on a job of its own (each casino's, for one) makes it when
+your server does not have it, and never touches one you already have: your own
+grades and boss grade are used. On qbx_core and qb-core the job lives for the
+run (your `shared/jobs.lua` is never rewritten) and is made again at every
+start; add it to `shared/jobs.lua` yourself to keep your own grades and pay. On
+es_extended it is saved to your `jobs` and `job_grades` tables like any other.
+
+
+---
+
 ## HUDs
 
 Our scripts can hide your HUD while they need the screen — a tablet, a
@@ -150,6 +238,20 @@ Some HUDs cannot be hidden by another resource at all, because they never
 added a way to: qb-hud, ps-hud and Renewed-Hud among them. With one of those,
 our scripts hide the game's minimap but your HUD stays on screen. qbx_hud can
 only hide its speedometer, and only while standing still.
+
+If you run a HUD of your own, none of the above applies: with no supported HUD
+running, our scripts send the client event `hud:client:ToggleHud` with `false` to
+hide and `true` to show. Give your HUD a handler for it:
+
+```lua
+AddEventHandler('hud:client:ToggleHud', function(show)
+    SendNUIMessage({ action = 'setVisible', visible = show })
+end)
+```
+
+If your HUD already has an event that takes the same true or false, put its name
+in **Custom HUD Event**, in Shared Settings under General. Leave it empty to send
+nothing.
 
 If you hid your HUD yourself, most HUDs will show it again when our script is
 done — they give us no way to ask whether it was showing.
@@ -169,6 +271,12 @@ name to `hud` in `bridge/manifest.lua`:
 
 ## Start order and restarts
 
+gg_lib can go anywhere in server.cfg. A script that lists `gg_lib` in its
+fxmanifest `dependencies` -- every GG Studio script does -- is held back by the
+server until gg_lib is up, and the server starts gg_lib first even when its
+own `ensure` line comes later. A script without it that starts before gg_lib
+is stopped by `@gg_lib/init.lua`, with an error saying to add it.
+
 A script does not have to start after its target script, and it does not
 have to notice when that one restarts. Every zone, ped and model it registers
 through `gg.target` is journaled in its own VM -- a removal cancels its add --
@@ -179,7 +287,10 @@ handle is its name, before and after: `addBoxZone` answers with it, and it is
 what `removeZone` takes.
 
 The framework and inventory bridges answer questions rather than take
-registrations, so those still want their script started first.
+registrations. Each script loads them again the moment a framework or
+inventory starts after it, but a usable item it registers as it starts needs
+that one up already, so keep your framework and inventory above the GG
+scripts, as for any script that uses them.
 
 `restart gg_lib` stops every resource that declares `dependency 'gg_lib'`,
 and FXServer does not start them again -- its own source calls that a TODO.

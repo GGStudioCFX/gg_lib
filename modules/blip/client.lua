@@ -22,6 +22,7 @@ gg.blip.createBlip = function(data)
         BeginTextCommandSetBlipName('STRING')
         AddTextComponentString(tostring(data.name))
         EndTextCommandSetBlipName(activeBlips[id])
+        if data.job then gg.blip.job(activeBlips[id], data.name, data.jobHeading) end
     return id
 end
 
@@ -73,6 +74,7 @@ end
 gg.blip.deleteBlip = function(id)
         if activeBlips[id] then
             gg.cleanup.forget(activeBlips[id], "blip")
+            gg.blip.forgetJob(activeBlips[id])
 
             RemoveBlip(activeBlips[id])
             activeBlips[id] = nil
@@ -107,4 +109,98 @@ gg.blip.DeleteWaypoint = function(id)
     Waypoints[id]  = nil
 
     return true
+end
+
+-- MARK: Job blips
+
+-- A GG job's own places (its depot, terminal, yards) sit under one heading in the pause map legend:
+-- Jobs, then Bus Driver, Garbage Collector... The game names legend slots 12-133 from the text
+-- entry BLIP_CAT_<n>; gg_lib's Job Blips page sets the heading name and slot (121 by default).
+-- Each job's own General settings say whether its blips go under it (heading = false keeps them
+-- out); a blip outside the heading takes gg_lib's Name Prefix when that is on (off by default).
+-- Only blips marked here change: every other blip on the server keeps its own category.
+local JOB_SLOT = 121
+local jobBlips = {} -- blip handle -> { name = its name without a prefix, heading = bool }
+local jobWatching = false
+
+local function jobSetting(path, fallback)
+    local get = settings and settings.generic and settings.generic.get
+    local ok, value = pcall(get or function() end, path)
+
+    if not ok or value == nil then return fallback end
+
+    return value
+end
+
+local function jobSlot()
+    local slot = math.floor(tonumber(jobSetting("job_blips.slot", JOB_SLOT)) or JOB_SLOT)
+
+    if slot < 12 or slot > 133 then slot = JOB_SLOT end
+
+    return slot
+end
+
+local function applyJob(handle, entry)
+    local label = entry.name
+
+    if entry.heading ~= false then
+        local slot = jobSlot()
+        local heading = jobSetting("job_blips.heading", "Jobs")
+
+        if type(heading) ~= "string" or heading == "" then heading = "Jobs" end
+
+        AddTextEntry(("BLIP_CAT_%d"):format(slot), heading)
+        SetBlipCategory(handle, slot)
+    else
+        SetBlipCategory(handle, 1)
+
+        local prefix = jobSetting("job_blips.prefix", false) and jobSetting("job_blips.prefix_text", "Job:") or ""
+
+        if type(prefix) == "string" and prefix ~= "" and label ~= "" then label = prefix .. " " .. label end
+    end
+
+    BeginTextCommandSetBlipName("STRING")
+    AddTextComponentSubstringPlayerName(label)
+    EndTextCommandSetBlipName(handle)
+end
+
+local function watchJobSettings()
+    if jobWatching then return end
+
+    local onChange = settings and settings.generic and settings.generic.onChange
+
+    if not onChange then return end
+
+    jobWatching = true
+
+    onChange(function(changed)
+        for _, path in ipairs(changed or {}) do
+            if tostring(path):find("^job_blips%.") then
+                for handle, entry in pairs(jobBlips) do
+                    if DoesBlipExist(handle) then applyJob(handle, entry) else jobBlips[handle] = nil end
+                end
+
+                return
+            end
+        end
+    end)
+end
+
+-- Marks a blip as one of a GG job's places and names it. heading = false keeps it out of the Jobs
+-- heading (the job's own setting). Returns the handle.
+gg.blip.job = function(handle, name, heading)
+    if not handle or handle == 0 or not DoesBlipExist(handle) then return handle end
+
+    local entry = { name = tostring(name or ""), heading = heading ~= false }
+
+    jobBlips[handle] = entry
+    watchJobSettings()
+    applyJob(handle, entry)
+
+    return handle
+end
+
+-- Call before removing a job blip yourself (gg.blip.deleteBlip does it).
+gg.blip.forgetJob = function(handle)
+    if handle then jobBlips[handle] = nil end
 end

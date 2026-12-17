@@ -30,16 +30,17 @@ gg.phone.notify = function(notification)
     return true
 end
 
--- There is no client-side number export. Ask the server once and keep the
--- answer; a phone restart may hand the player a different one.
+-- There is no client-side number export. A found number is kept until the phone
+-- restarts (it may hand the player a different one); a missing one, or an ask that
+-- failed or was busy, is asked for again after a while, not on every call.
 local number = nil
-local asked = false
+local askedAt = nil
 
 gg.phone.number = function()
     if number then return number end
-    if asked then return nil end
+    if askedAt and GetGameTimer() - askedAt < 10000 then return nil end
 
-    asked = true
+    askedAt = GetGameTimer()
 
     local ok, answer = pcall(gg.callback.await, "gg_lib:phone:number")
 
@@ -63,7 +64,7 @@ end
 AddEventHandler("onClientResourceStart", function(started)
     if started ~= NAME then return end
 
-    number, asked = nil, false
+    number, askedAt = nil, nil
 end)
 
 --------------------------------------------------
