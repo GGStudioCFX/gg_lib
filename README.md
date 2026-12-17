@@ -53,6 +53,12 @@ though individual scripts may, so follow each one's own notes.
 | [Bridges](docs/bridges.md) | Forcing a framework, inventory, target or dispatch |
 | [Waypoints](docs/waypoints.md) | The shared world markers every script draws |
 | [Placement](docs/placement.md) | Letting a player set a prop down with the placement tool |
+| [Places](docs/places.md) | The shared library of world places: mailboxes, doors, bins, bays, by area |
+| [World Editor](docs/world-editor.md) | Moving a script's world positions in the world, live for every admin |
+| [Music](docs/music.md) | The shared song library and music zones that play it from speakers |
+| [Shifts](docs/shifts.md) | One job shift at a time, group sizes per job, idle shifts ended |
+| [Esc guard](docs/ui.md) | The Esc that closes a menu never opens the pause menu |
+| [Close-ups](docs/closeup.md) | Hands-on close-ups of a prop: switches, keypads, safes |
 | [Daily reset](docs/daily-reset.md) | The clock every script's daily counters share |
 | [Screenshots](docs/screenshots.md) | Saving vehicle photos locally or with FiveManage |
 | [Images](docs/images.md) | Keeping pictures in the database instead of image files |
