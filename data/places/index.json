@@ -1,0 +1,159 @@
+{
+ "generated": "2026-12-11T16:12:03.678Z",
+ "kinds": [
+  {
+   "kind": "mailbox",
+   "label": "House mailbox",
+   "jobs": [
+    "gopostal"
+   ],
+   "count": 355
+  },
+  {
+   "kind": "postbox",
+   "label": "Street post box",
+   "jobs": [
+    "gopostal"
+   ],
+   "count": 200
+  },
+  {
+   "kind": "news_stand",
+   "label": "Newspaper stand",
+   "jobs": [
+    "gopostal"
+   ],
+   "count": 751
+  },
+  {
+   "kind": "dumpster",
+   "label": "Dumpster",
+   "jobs": [
+    "garbage"
+   ],
+   "count": 2435
+  },
+  {
+   "kind": "skip",
+   "label": "Skip bin",
+   "jobs": [
+    "garbage",
+    "trucking"
+   ],
+   "count": 762
+  },
+  {
+   "kind": "bin",
+   "label": "Street bin",
+   "jobs": [
+    "garbage"
+   ],
+   "count": 4653
+  },
+  {
+   "kind": "atm",
+   "label": "ATM",
+   "jobs": [
+    "gruppe6"
+   ],
+   "count": 91
+  },
+  {
+   "kind": "bus_shelter",
+   "label": "Bus shelter",
+   "jobs": [
+    "bus"
+   ],
+   "count": 49
+  },
+  {
+   "kind": "vending",
+   "label": "Vending machine",
+   "jobs": [
+    "trucking"
+   ],
+   "count": 133
+  },
+  {
+   "kind": "fuel_pump",
+   "label": "Fuel pump",
+   "jobs": [
+    "trucking"
+   ],
+   "count": 131
+  },
+  {
+   "kind": "elecbox",
+   "label": "Electrical box",
+   "jobs": [
+    "electrician"
+   ],
+   "count": 5489
+  },
+  {
+   "kind": "parking",
+   "label": "Parking space",
+   "jobs": [
+    "taxi",
+    "towing",
+    "boosting"
+   ],
+   "count": 8784
+  },
+  {
+   "kind": "truck_bay",
+   "label": "Truck / large vehicle bay",
+   "jobs": [
+    "trucking",
+    "garbage",
+    "towing"
+   ],
+   "count": 1167
+  },
+  {
+   "kind": "loading_yard",
+   "label": "Loading yard (pallets)",
+   "jobs": [
+    "trucking",
+    "gopostal"
+   ],
+   "count": 28
+  },
+  {
+   "kind": "container_yard",
+   "label": "Container yard",
+   "jobs": [
+    "trucking"
+   ],
+   "count": 55
+  },
+  {
+   "kind": "entrance",
+   "label": "Interior doorway (shops, banks, services)",
+   "jobs": [
+    "gopostal",
+    "gruppe6",
+    "trucking"
+   ],
+   "count": 282
+  },
+  {
+   "kind": "utility_door",
+   "label": "Electrical or service room door (from texture sheets)",
+   "jobs": [
+    "electrician"
+   ],
+   "count": 58
+  },
+  {
+   "kind": "front_door",
+   "label": "Front door of a house or building (from the building model)",
+   "jobs": [
+    "gopostal",
+    "electrician",
+    "taxi"
+   ],
+   "count": 1203
+  }
+ ]
+}
