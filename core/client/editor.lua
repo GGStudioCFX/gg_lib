@@ -737,6 +737,14 @@ AddEventHandler("onResourceStop", function(resource)
     GG_PAUSE_GUARD.holders = 0
 end)
 
+-- Another admin saved a script this page may show (core/server/settings_live.lua; only sent while /ggsettings is open):
+-- the page takes it at once (useSettings applyRemoteChange).
+RegisterNetEvent("gg_lib:settings:changed", function(change)
+    if type(change) ~= "table" then return end
+
+    SendNUIMessage({ action = "settings_changed", data = change })
+end)
+
 RegisterNetEvent("gg_lib:presence:sync", function(list)
     SendNUIMessage({ action = "presence", data = { EDITORS = list, ME = GetPlayerServerId(PlayerId()) } })
 end)

@@ -198,6 +198,15 @@ end
 -- Above this a plain event can drop the players it is sent to.
 local LATENT_ABOVE = 48 * 1024
 
+-- gg_lib hears every save and reset too (core/server/settings_live.lua): each admin with /ggsettings open and each
+-- World Editor open on this script takes it at once (Sag 12-12: "whenever things are being edited, it syncs with all
+-- clients that are admins").
+local function tellStudio(changed, actor)
+    if #changed == 0 or GetResourceState("gg_lib") ~= "started" then return end
+
+    TriggerEvent("gg_lib:settings:changed", RESOURCE, changed, revision, actor)
+end
+
 local function broadcast(changed)
     local payload = {}
 
@@ -414,6 +423,7 @@ function settings.store.save(changes, actor, expectedRevision)
     local changed = settings.applyLive(accepted)
     bumpRevision()
     broadcast(changed)
+    tellStudio(changed, actor)
 
     return true, changed
 end
@@ -476,6 +486,7 @@ function settings.store.reset(paths, actor, expectedRevision)
     local changed = settings.applyLive(restore)
     bumpRevision()
     broadcast(changed)
+    tellStudio(changed, actor)
 
     if actor then
         gg.print.debug(("%s reset %d setting(s)"):format(actor, #targets))

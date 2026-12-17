@@ -36,6 +36,20 @@ local function enter(src)
     return true
 end
 
+-- The World Editor (core/server/world_editor.lua) stays in the bucket as long as he edits, and turns its traffic on
+-- and off for everyone in it.
+GGEditorBucket = { id = EDITOR_BUCKET }
+
+function GGEditorBucket.keep(src)
+    local record = occupants[src]
+
+    if record then record.since = GetGameTimer() end
+end
+
+function GGEditorBucket.population(on)
+    SetRoutingBucketPopulationEnabled(EDITOR_BUCKET, on == true)
+end
+
 GGCallback.register("gg_lib:editor:bucketEnter", function(source)
     return enter(source)
 end)

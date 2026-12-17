@@ -1148,6 +1148,10 @@ function settings.column.positions(key, label, options)
         item_type = "coords",
         nullable = true,
         preview_model = options.model,
+        -- The World Editor shows each point as this scene (a drop box, a prop, a ped with an animation beside it), and
+        -- editor = false keeps the column out of a list the job put in it (core/server/world_editor.lua, sceneOf).
+        preview = type(options.preview) == "table" and options.preview or nil,
+        editor = options.editor == false and false or nil,
         min_gap = options.gap,
     }
 end
@@ -1499,6 +1503,11 @@ function settings.describe()
             preview_from= def.preview_from,
             position_editor = def.position_editor,
             preview_model= def.preview_model,
+            -- 12-12: the World Editor's scene for this setting's points (core/server/world_editor.lua, sceneOf).
+            -- 12-13: editor = "Edit Routes" (or true) puts this list in the World Editor, those words on its button in
+            -- /ggsettings; anything else keeps it out (Sag: "it'll be like edit routes ... mainly focus on just routes").
+            preview     = type(def.preview) == "table" and def.preview or nil,
+            editor      = (def.editor == true or (type(def.editor) == "string" and def.editor ~= "")) and def.editor or nil,
             image_base  = type(def.image_base) == "string" and def.image_base or nil,
             image_root  = def.image_root,
             path_root   = def.path_root,

@@ -526,6 +526,23 @@ GGCallback.register("gg_lib:settings:save", function(source, data)
     local resets  = type(data.resets) == "table" and data.resets or {}
     local actor   = actorFor(source)
 
+    -- A list someone has open in the World Editor is his until he lets it go (core/server/world_editor.lua).
+    if GGWorldEditor and GGWorldEditor.holder then
+        for _, list in ipairs({ changes, resets }) do
+            for key, value in pairs(list) do
+                local path = type(key) == "string" and key or value
+                local holder, name = GGWorldEditor.holder(target, type(path) == "string" and path or "")
+
+                if holder and holder ~= source then
+                    local words = Locales and Locales.strings and Locales.strings() or nil
+                    local line = type(words) == "table" and words.editor_err_held or "%s is editing this in the World Editor"
+
+                    return false, { [path] = line:format(name) }
+                end
+            end
+        end
+    end
+
     if target == GenericSettings.resource then
         local ok, result = GenericSettings.apply(changes, actor, data.revision)
         if not ok then return false, result end
