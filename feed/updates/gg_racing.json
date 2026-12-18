@@ -1,9 +1,39 @@
 {
     "label": "gg_racing",
     "resource": "gg_racing",
-    "latest": "1.0.10",
+    "latest": "1.0.13",
     "url": "https://discord.gg/2HJTnEjSkR",
     "updates": [
+        {
+            "version": "1.0.13",
+            "at": 1797631444,
+            "kind": "fix",
+            "important": false,
+            "title": "Qbox persistence at the arena",
+            "changes": [
+                "With Qbox vehicle persistence on, your car comes out of the arena once and keeps its garage id and persistence."
+            ]
+        },
+        {
+            "version": "1.0.12",
+            "at": 1797081077,
+            "kind": "feature",
+            "important": false,
+            "title": "Polish language",
+            "changes": [
+                "Polski is a language you can pick in /ggsettings. Needs gg_lib 1.1.5."
+            ]
+        },
+        {
+            "version": "1.0.11",
+            "at": 1796833770,
+            "kind": "feature",
+            "important": false,
+            "title": "Latvian language",
+            "changes": [
+                "Latviešu is a language you can pick in /ggsettings. Needs gg_lib 1.1.3."
+            ]
+        },
         {
             "version": "1.0.10",
             "at": 1794418494,
