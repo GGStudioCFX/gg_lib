@@ -66,6 +66,23 @@ local function takeCut(veh)
     return plate
 end
 
+-- qb-vehiclekeys keys a plate. A car this resource spawned gets its key from the server
+-- (bridge/keys/server.lua); its key event is kept for any other car. That event takes the car's
+-- net id since 1.6.0 (and wants you beside it), a plate before. With qbx_vehiclekeys running it
+-- answers both names, through its own server exports.
+local function qbKeys()
+    return GetResourceState("qbx_vehiclekeys") == "started" and "qbx_vehiclekeys" or "qb-vehiclekeys"
+end
+
+local function qbAcquire(veh, plate)
+    local major, minor = tostring(GetResourceMetadata("qb-vehiclekeys", "version", 0) or ""):match("^(%d+)%.(%d+)")
+    local byNet = major ~= nil and (tonumber(major) > 1 or (tonumber(major) == 1 and tonumber(minor) >= 6))
+
+    TriggerServerEvent('qb-vehiclekeys:server:AcquireVehicleKeys', byNet and VehToNet(veh) or (tostring(plate or ""):match("^%s*(.-)%s*$")))
+
+    return true
+end
+
 local providers = {
     -- JG also answers to the names qbx_vehiclekeys and qb-vehiclekeys, so it is
     -- detected before them (bridge/manifest.lua) and given its own calls here.
@@ -157,15 +174,11 @@ local providers = {
 
     ['qb-vehiclekeys'] = {
         add = function(veh, plate)
-            return viaServer("qbx_vehiclekeys", "add", veh, function()
-                TriggerServerEvent('qb-vehiclekeys:server:AcquireVehicleKeys', plate)
-
-                return true
-            end)
+            return viaServer(qbKeys(), "add", veh, function() return qbAcquire(veh, plate) end)
         end,
         -- The plate request to take a key back matches far more than one car.
         remove = function(veh, plate)
-            return viaServer("qbx_vehiclekeys", "remove", veh, function() return false end)
+            return viaServer(qbKeys(), "remove", veh, function() return false end)
         end,
     },
 

@@ -8,6 +8,20 @@
 -- server and walk off with it.
 local GRANT = GetCurrentResourceName() .. ":gg_keys"
 
+-- qb-vehiclekeys keys the plate as its own client reads it, trimmed: the gg_look plate for a car
+-- made through gg.vehicleManager (this server may still show its stock plate), else the car's own.
+local function trim(text) return (tostring(text or ""):match("^%s*(.-)%s*$")) end
+
+local function qbPlate(veh)
+    local here = trim(GetVehicleNumberPlateText(veh))
+    local look = Entity(veh).state.gg_look
+    local want = type(look) == "table" and type(look.plate) == "string" and trim(look.plate) or ""
+
+    if want ~= "" and want:upper() ~= here:upper() then return want end
+
+    return here
+end
+
 -- One row per key script the client may ask for (bridge/keys/client.lua viaServer).
 local grants = {
     -- JG's entity exports return true when something changed and nil when the
@@ -22,6 +36,28 @@ local grants = {
         -- takes it back by plate.
         remove = function(source, veh)
             return exports["jg-vehiclekeys"]:removeKeysFromEntity(source, veh, true) == true
+        end,
+    },
+
+    -- Its server exports are its supported way in (its README since 1.6.0, there since 1.3.0).
+    ["qb-vehiclekeys"] = {
+        give = function(source, veh)
+            local plate = qbPlate(veh)
+
+            if plate == "" then return false end
+
+            exports["qb-vehiclekeys"]:GiveKeys(source, plate)
+
+            return exports["qb-vehiclekeys"]:HasKeys(source, plate) == true
+        end,
+        remove = function(source, veh)
+            local plate = qbPlate(veh)
+
+            if plate == "" then return false end
+
+            exports["qb-vehiclekeys"]:RemoveKeys(source, plate)
+
+            return true
         end,
     },
 
