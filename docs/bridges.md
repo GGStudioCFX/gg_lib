@@ -88,6 +88,20 @@ automatic bridges, default modules and missing-provider warnings.
 
 ---
 
+## Which key script is used
+
+gg_lib uses the first key script it finds running. Key scripts sold on their own
+(p_vehiclekeys, JG, qs-vehiclekeys, Renewed, MrNewb, wasabi_carlock, p_carkeys and
+the rest) are checked first, each through its own exports. `qbx_vehiclekeys` and
+`qb-vehiclekeys` come after them: Qbox runs `qbx_vehiclekeys` by default, and many
+key scripts also answer to those two names. Garages that cut keys (`bhd_garage`,
+`cd_garage`, `okokGarage`) come last, for a server with no key script.
+
+To use another one, pick it under **Keys** on the **Bridges** page, save, and
+restart the server.
+
+---
+
 ## p_vehiclekeys
 
 `p_vehiclekeys` is detected before the legacy keys providers. Its native client

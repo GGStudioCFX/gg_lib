@@ -95,12 +95,13 @@ return {
         doorlock = {
             "ox_doorlock",
         },
+        -- Key scripts by their own names first, each through its own calls. Then the framework's
+        -- stock keys: Qbox runs qbx_vehiclekeys by default and many key scripts also answer to
+        -- qbx_vehiclekeys' and qb-vehiclekeys' names (provide), so a key script listed after them
+        -- would never be picked. Garages that cut keys come last, for a server with no key script.
         keys = {
             "p_vehiclekeys",
-            -- Before qbx/qb: JG also answers to both names (provide).
             "jg-vehiclekeys",
-            "qbx_vehiclekeys",
-            "qb-vehiclekeys",
             "qs-vehiclekeys",
             "Renewed-Vehiclekeys",
             "MrNewbVehicleKeys",
@@ -113,6 +114,8 @@ return {
             "p_carkeys",
             "vehicles_keys",
             "F_RealCarKeysSystem",
+            "qbx_vehiclekeys",
+            "qb-vehiclekeys",
             "bhd_garage",
             "cd_garage",
             "okokGarage",
