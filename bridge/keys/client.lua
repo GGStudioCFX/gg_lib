@@ -157,6 +157,61 @@ local providers = {
 
 providers['qbx_vehiclekeys'] = providers['qb-vehiclekeys']
 
+--------------------------------------------------
+-- MARK: The plate first
+--------------------------------------------------
+
+-- A car a server script made gets its plate from the game that owns it, a moment after it
+-- appears (the "gg_look" bag, core/client/vehicleprops.lua); the first car after joining,
+-- still loading, can take seconds. A key cut before then is for the stock plate: a key script
+-- that ties keys to the car refuses it, or takes it back once the real plate lands. So a key
+-- waits for the plate, up to PLATE_WAIT_MS, once per car.
+local PLATE_WAIT_MS = 10000
+local plated = {}
+local platedCount = 0
+
+local function plateText(text)
+    local trimmed = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+
+    return (trimmed:upper():sub(1, 8):gsub("%s+$", ""))
+end
+
+local function lookPlate(veh)
+    local ok, look = pcall(function() return Entity(veh).state.gg_look end)
+
+    if not ok or type(look) ~= "table" or type(look.plate) ~= "string" then return nil end
+
+    local want = plateText(look.plate)
+
+    return want ~= "" and want or nil
+end
+
+local function platePending(veh)
+    local want = lookPlate(veh)
+
+    return want ~= nil and plated[veh] ~= want and plateText(GetVehicleNumberPlateText(veh)) ~= want
+end
+
+-- False only when the car is gone; a plate that never lands still gets its key after the wait.
+local function plateReady(veh)
+    local want = lookPlate(veh)
+
+    if not want or plated[veh] == want then return true end
+
+    local deadline = GetGameTimer() + PLATE_WAIT_MS
+
+    while DoesEntityExist(veh) and plateText(GetVehicleNumberPlateText(veh)) ~= want and GetGameTimer() < deadline do
+        Wait(100)
+    end
+
+    if platedCount >= 256 then plated, platedCount = {}, 0 end
+
+    plated[veh] = want
+    platedCount = platedCount + 1
+
+    return DoesEntityExist(veh)
+end
+
 return function(resource)
     local provider = providers[resource]
 
@@ -166,6 +221,17 @@ return function(resource)
 
     gg.keys.AddKeys = function(veh)
         if type(veh) ~= "number" or veh == 0 or not DoesEntityExist(veh) then return false end
+
+        -- Called outside a thread there is no waiting here: the key goes once the plate is on.
+        if not coroutine.isyieldable() and platePending(veh) then
+            CreateThread(function()
+                if plateReady(veh) then provider.add(veh, GetVehicleNumberPlateText(veh)) end
+            end)
+
+            return true
+        end
+
+        if not plateReady(veh) then return false end
 
         return provider.add(veh, GetVehicleNumberPlateText(veh))
     end
