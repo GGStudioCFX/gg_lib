@@ -18,8 +18,10 @@ local grants = {
 
             return exports["jg-vehiclekeys"]:hasKeysForEntity(source, veh) == true
         end,
+        -- Nothing taken back (a key cut by plate is not tied to the car): the asking game then
+        -- takes it back by plate.
         remove = function(source, veh)
-            exports["jg-vehiclekeys"]:removeKeysFromEntity(source, veh, true)
+            return exports["jg-vehiclekeys"]:removeKeysFromEntity(source, veh, true) == true
         end,
     },
 
@@ -32,9 +34,49 @@ local grants = {
         end,
         remove = function(source, veh)
             exports.qbx_vehiclekeys:RemoveKeys(source, veh, true)
+
+            return true
         end,
     },
 }
+
+--------------------------------------------------
+-- MARK: The plate, seen here
+--------------------------------------------------
+
+-- A car made through gg.vehicleManager gets its plate from the game that owns it (the "gg_look"
+-- bag), and this server sees that plate a moment after that game does: on the first car after
+-- joining, longer. A key script that reads the plate here refuses the car until then, so the key
+-- waits for it, up to PLATE_WAIT_MS, once per car.
+local PLATE_WAIT_MS = 3000
+local plated, platedCount = {}, 0
+
+local function plateText(text)
+    local trimmed = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+
+    return (trimmed:upper():sub(1, 8):gsub("%s+$", ""))
+end
+
+local function plateHere(veh)
+    local look = Entity(veh).state.gg_look
+
+    if type(look) ~= "table" or type(look.plate) ~= "string" then return end
+
+    local want = plateText(look.plate)
+
+    if want == "" or plated[veh] == want then return end
+
+    local deadline = GetGameTimer() + PLATE_WAIT_MS
+
+    while DoesEntityExist(veh) and plateText(GetVehicleNumberPlateText(veh)) ~= want and GetGameTimer() < deadline do
+        Wait(100)
+    end
+
+    if platedCount >= 256 then plated, platedCount = {}, 0 end
+
+    plated[veh] = want
+    platedCount = platedCount + 1
+end
 
 local function answer(source, action, netid, keys)
     local grant = grants[keys]
@@ -48,12 +90,16 @@ local function answer(source, action, netid, keys)
 
     -- Giving up your own key needs no proof.
     if action == "remove" then
-        local ok = pcall(grant.remove, source, veh)
+        local ok, done = pcall(grant.remove, source, veh)
 
-        return ok
+        return ok and done == true
     end
 
     if action ~= "add" or not gg.vehicleManager.spawnedHere(veh) then return false end
+
+    plateHere(veh)
+
+    if not DoesEntityExist(veh) then return false end
 
     local ok, given = pcall(grant.give, source, veh)
 

@@ -2,7 +2,8 @@
 -- hands its keys over at a desk. Those go through this resource's server, with
 -- the plain request kept for a car the server will not vouch for.
 local GRANT   = GetCurrentResourceName() .. ":gg_keys"
-local WAIT_MS = { add = 5000, remove = 2000 }
+-- The server waits up to 3 s for its own copy of a new car's plate first (bridge/keys/server.lua).
+local WAIT_MS = { add = 8000, remove = 2000 }
 
 -- `keys` names the key script the server gives the key from (bridge/keys/server.lua).
 local function viaServer(keys, action, veh, fallback)
@@ -46,15 +47,44 @@ local function jgKeys(give, veh, plate)
     return ok and type(result) == "table" and result.success == true
 end
 
+-- A key JG cut by plate is not tied to the car, so taking it back by the car finds nothing: the
+-- plate is kept here and the key goes back by plate.
+local byPlate, byPlateCount = {}, 0
+
+local function cutByPlate(veh, plate)
+    if byPlateCount >= 256 then byPlate, byPlateCount = {}, 0 end
+
+    byPlate[veh] = plate
+    byPlateCount = byPlateCount + 1
+end
+
+local function takeCut(veh)
+    local plate = byPlate[veh]
+
+    byPlate[veh] = nil
+
+    return plate
+end
+
 local providers = {
     -- JG also answers to the names qbx_vehiclekeys and qb-vehiclekeys, so it is
     -- detected before them (bridge/manifest.lua) and given its own calls here.
     ['jg-vehiclekeys'] = {
         add = function(veh, plate)
-            return viaServer("jg-vehiclekeys", "add", veh, function() return jgKeys(true, veh, plate) end)
+            return viaServer("jg-vehiclekeys", "add", veh, function()
+                local given = jgKeys(true, veh, plate)
+
+                if given then cutByPlate(veh, plate) end
+
+                return given
+            end)
         end,
         remove = function(veh, plate)
-            return viaServer("jg-vehiclekeys", "remove", veh, function() return jgKeys(false, veh, plate) end)
+            local cut = takeCut(veh)
+
+            if cut then jgKeys(false, veh, cut) end
+
+            return viaServer("jg-vehiclekeys", "remove", veh, function() return cut ~= nil or jgKeys(false, veh, plate) end)
         end,
     },
 
