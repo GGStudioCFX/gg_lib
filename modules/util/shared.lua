@@ -84,6 +84,103 @@ function gg.util.formatMoney(amount, decimals)
     return symbol .. formatted
 end
 
+-- MARK: Short figures
+-- A running total from 100,000 (Sag 12-19: "if it's 100,000 or more, it just concatenates the number"): 491K, 1.25M,
+-- $491K, the jobs tablet's rule and gg_lib's page's (kit/lib/format.ts, web/src/lib/money.ts), so a figure reads the
+-- same everywhere: three figures at most, cut down and never rounded up (199,999 is 199K), the server's decimal mark
+-- (2,14M on a 1.234,56 server) and the marks of the server's language, gg_lib's words util_num_unit_1 to 4 and
+-- util_num_base (491 Tsd. and 1,25 Mio. in German; 49.1万 in Japanese, counted in ten thousands). Below 100,000 every
+-- digit, as formatNumber and formatMoney. An amount a player agrees to (a confirm, an input) keeps every digit.
+local SHORT_FROM = 100000
+
+local SHORT_ENGLISH = { base = 1000, marks = { "%sK", "%sM", "%sB", "%sT" } }
+
+local shortUnits = {}   -- [language] = { base, marks }, read once from gg_lib's locale
+
+local function shortMarks()
+    local general = genericGeneral()
+    local lang = general and general.language
+
+    if type(lang) ~= "string" or not lang:match("^[%a%-]+$") then lang = "en" end
+    if shortUnits[lang] then return shortUnits[lang] end
+
+    local units = SHORT_ENGLISH
+    local raw = LoadResourceFile and LoadResourceFile("gg_lib", ("locales/%s.json"):format(lang))
+    local ok, words = pcall(function() return raw and json and json.decode(raw) end)
+
+    if ok and type(words) == "table" then
+        local base = tonumber(words.util_num_base) == 10000 and 10000 or 1000
+        local marks = {}
+
+        for index = 1, 4 do
+            local mark = words["util_num_unit_" .. index]
+
+            if type(mark) == "string" and mark:find("%s", 1, true) then
+                marks[index] = mark
+            elseif base == 1000 then
+                marks[index] = SHORT_ENGLISH.marks[index]
+            end
+        end
+
+        -- A table without the four marks (an older locale): the English ones.
+        if #marks == 4 then units = { base = base, marks = marks } end
+    end
+
+    shortUnits[lang] = units
+
+    return units
+end
+
+local function shortBody(whole)
+    local units = shortMarks()
+    local step = 0
+
+    while step < #units.marks - 1 and whole >= units.base ^ (step + 2) do step = step + 1 end
+
+    local unit = units.base ^ (step + 1)
+    local places = math.max(0, 3 - #tostring(math.floor(whole / unit)))
+    local scaled = math.floor(whole / (unit / 10 ^ places))
+    local decimals = places
+
+    -- 100K, not 100.00K; 2.1M, not 2.10M.
+    while decimals > 0 and scaled % 10 == 0 do
+        scaled = scaled // 10
+        decimals = decimals - 1
+    end
+
+    local number = gg.util.formatNumber(scaled / 10 ^ decimals, decimals)
+
+    return (units.marks[step + 1]:gsub("%%s", function() return number end, 1))
+end
+
+--- A running count: every digit below 100,000, short from there (100K, 2.14M).
+function gg.util.formatNumberShort(number, decimals)
+    number   = tonumber(number) or 0
+    decimals = math.max(0, math.floor(tonumber(decimals) or 0))
+
+    local shown = math.abs(tonumber(("%%.%df"):format(decimals):format(number)) or 0)
+
+    if shown < SHORT_FROM then return gg.util.formatNumber(number, decimals) end
+
+    local body = shortBody(math.floor(shown))
+
+    return number < 0 and ("-" .. body) or body
+end
+
+--- A running total of money: $99,999 below 100,000, $100K and $2.14M from there; the symbol keeps its side.
+function gg.util.formatMoneyShort(amount)
+    amount = math.floor(tonumber(amount) or 0)
+
+    if math.abs(amount) < SHORT_FROM then return gg.util.formatMoney(amount) end
+
+    local full = gg.util.formatMoney(math.abs(amount))
+    local digits = gg.util.formatNumber(math.abs(amount))
+    local at = full:find(digits, 1, true)
+    local body = at and (full:sub(1, at - 1) .. shortBody(math.abs(amount)) .. full:sub(at + #digits)) or full
+
+    return amount < 0 and ("-" .. body) or body
+end
+
 local UNITS = {
     metric = {
         short  = { per_metre = 1.0,         unit = "m",  decimals = 0 },

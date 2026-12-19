@@ -57,6 +57,7 @@ though individual scripts may, so follow each one's own notes.
 | [World Editor](docs/world-editor.md) | Moving a script's world positions in the world, live for every admin |
 | [Music](docs/music.md) | The shared song library and music zones that play it from speakers |
 | [Shifts](docs/shifts.md) | One job shift at a time, group sizes per job, idle shifts ended |
+| [Job panel](docs/job-panel.md) | Moving the job panel, its tag, short numbers, job vehicle blips, the uniform change |
 | [Esc guard](docs/ui.md) | The Esc that closes a menu never opens the pause menu |
 | [Close-ups](docs/closeup.md) | Hands-on close-ups of a prop: switches, keypads, safes |
 | [Daily reset](docs/daily-reset.md) | The clock every script's daily counters share |

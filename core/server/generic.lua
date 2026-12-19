@@ -526,7 +526,7 @@ define("popup.panel_height", {
     group   = "job_panel",
     label   = "Job Panel Position",
     position_editor = { mode = "edge", preview = "web/dist/position-preview.html", preview_resource = "gg_lib", side_path = "popup.panel_side" },
-    help    = "Drag vertically or switch screen edges. Shared by all job panels.",
+    help    = "Where every job panel starts. Players can move their own by holding the panel's key.",
     type    = "number",
     default = 50,
     min     = 5,

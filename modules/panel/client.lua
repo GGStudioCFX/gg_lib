@@ -5,6 +5,12 @@ local hooked = false
 local asleep = false -- something else owns the screen
 local reopen = false -- asleep: open the panel again on waking (it was open, or the script asked for it)
 
+-- Holding the panel's own key this long opens the player's editor (Sag 12-19: "they want to swap left or right side of
+-- the screen and then move it up and down"); a tap still shows or hides it.
+local HOLD_MS   = 600
+local HOLD_TICK = 50
+local holding   = false
+
 local function resolve(payload)
     local out = {}
 
@@ -28,6 +34,8 @@ local function resolve(payload)
     if payload.toggleBind then
         out.toggleKey = gg.keybind.current(payload.toggleBind)
         out.toggleBind = nil
+        -- Its hint says the key also moves the panel when held.
+        out.canMove = true
     end
 
     return out
@@ -72,6 +80,46 @@ function gg.panel.show(data)
     return push()
 end
 
+-- The player's editor over the live panel (core/client/panel.lua, ggPanelEdit): the panel on the left or the right,
+-- up or down, kept on their machine. A script can give it a button of its own; holding the panel's key opens it too.
+function gg.panel.editPosition()
+    if asleep or not shown then return false end
+
+    return exports.gg_lib:ggPanelEdit() == true
+end
+
+-- A flip from the panel's own key: held on, it was a hold, not a tap. The panel goes back as it was and the editor
+-- opens. Light: a check every 50 ms, only for the 600 ms after a press.
+local function watchHold(before)
+    local bind = shown and shown.toggleBind
+
+    if holding or not bind or not gg.keybind.isDown or not gg.keybind.isDown(bind) then return end
+
+    holding = true
+
+    CreateThread(function()
+        local waited = 0
+
+        while waited < HOLD_MS do
+            Wait(HOLD_TICK)
+
+            waited = waited + HOLD_TICK
+
+            if not gg.keybind.isDown(bind) or asleep or not shown then
+                holding = false
+
+                return
+            end
+        end
+
+        holding = false
+
+        exports.gg_lib:ggPanelToggle(before)
+
+        gg.panel.editPosition()
+    end)
+end
+
 -- Asleep, an open or a close is kept for waking; a flip (a key press) does nothing.
 function gg.panel.toggle(open)
     if asleep then
@@ -80,6 +128,12 @@ function gg.panel.toggle(open)
         reopen = open == true
 
         return reopen
+    end
+
+    if open == nil then
+        local before = exports.gg_lib:ggPanelIsOpen() == true
+
+        watchHold(before)
     end
 
     return exports.gg_lib:ggPanelToggle(open) == true

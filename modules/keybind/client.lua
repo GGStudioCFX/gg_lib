@@ -99,10 +99,19 @@ function gg.keybind.register(data)
     RegisterCommand(command, function()
         if IsPauseMenuActive() then return end
 
+        local bind = binds[data.id]
+
+        if bind then bind.down = true end
+
         if data.pressed then pcall(data.pressed) end
     end, false)
 
     RegisterCommand("-" .. name, function()
+        local bind = binds[data.id]
+
+        -- Let go is let go, even over the pause menu, so a key is never left held.
+        if bind then bind.down = false end
+
         if IsPauseMenuActive() then return end
 
         if data.released then pcall(data.released) end
@@ -160,4 +169,11 @@ function gg.keybind.label(id)
     local bind = binds[id]
 
     return bind and bind.label or ""
+end
+
+-- Whether the player is holding the key right now (pressed and not yet let go).
+function gg.keybind.isDown(id)
+    local bind = binds[id]
+
+    return bind ~= nil and bind.down == true
 end
