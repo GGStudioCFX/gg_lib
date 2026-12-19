@@ -29,6 +29,29 @@ gg.panel.show({ job = { mark = "bus", label = "Bus", tag = "Route 4" }, toggleBi
 A payout while it is folded shows as one quiet line under the tag (`+$185 +40 XP`) for a moment, not the
 whole card.
 
+## Docking beside it
+
+A job's own UI that sits beside the panel (a menu next to it) reads where the panel is, in vh, and follows it when
+it opens, folds, moves or is reset:
+
+```lua
+local layout = gg.panel.layout()
+-- { shown = true, folded = true, side = "right", top = 46.3, width = 2.8, height = 2.8, inset = 1.2 }
+
+gg.panel.onLayout(function(layout)
+    SendNUIMessage({ action = "panel_layout", data = layout })
+end)
+```
+
+- `shown`: false while no panel is up (then the sizes are 0).
+- `folded`: true when only the key cap shows; the box is then the cap's, else the open panel's.
+- `side`: `"right"` or `"left"`; `inset`: the gap from that side of the screen.
+- `top`, `width`, `height`: the box, from the top of the screen.
+
+Every value is in vh, so a page lays itself out with the same numbers (`right: calc(${inset + width}vh + 1vh)`).
+The event is `gg_lib:panel:layout` (a client event, the same table). It does not fire while the player is
+dragging the panel, only for the place they save.
+
 ## Short numbers
 
 From 100,000 a running total is written short: 491K, 1.25M, $491K. Three figures at most, cut down and

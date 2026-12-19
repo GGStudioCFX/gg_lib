@@ -183,8 +183,70 @@ exports("ggPanelToggle", function(open)
     return state.open
 end)
 
+--------------------------------------------------
+-- MARK: Layout (where the panel is, for a job's own UI)
+--------------------------------------------------
+
+-- What shows of the panel, in vh, as the page measured it: folded, the key cap; open, the panel. A job's own menu
+-- docks beside it (Towing's Contracts) and follows it when it opens, folds or the player moves it:
+--   { shown, folded, side = "right" | "left", top, width, height, inset }   inset: from the screen's side edge
+-- gg_lib:panel:layout fires on every client with it whenever it changes.
+local layout = { shown = false, folded = true, side = "right", top = 0, width = 0, height = 0, inset = 0 }
+
+local function vhOf(value)
+    local number = tonumber(value) or 0
+
+    if number ~= number or number < 0 then return 0 end
+
+    return math.floor(math.min(number, 100) * 10 + 0.5) / 10
+end
+
+local function copyLayout()
+    local out = {}
+
+    for key, value in pairs(layout) do out[key] = value end
+
+    return out
+end
+
+local function setLayout(data)
+    data = type(data) == "table" and data or {}
+
+    local shown = data.shown == true
+    local fresh = {
+        shown  = shown,
+        folded = not shown or data.folded ~= false,
+        side   = data.side == "left" and "left" or (data.side == "right" and "right" or layout.side),
+        top    = shown and vhOf(data.top) or 0,
+        width  = shown and vhOf(data.width) or 0,
+        height = shown and vhOf(data.height) or 0,
+        inset  = shown and vhOf(data.inset) or 0,
+    }
+
+    local same = true
+
+    for key, value in pairs(fresh) do
+        if layout[key] ~= value then same = false end
+    end
+
+    if same then return end
+
+    layout = fresh
+
+    TriggerEvent("gg_lib:panel:layout", copyLayout())
+end
+
+RegisterNUICallback("panel_layout", function(data, cb)
+    cb("ok")
+
+    setLayout(data)
+end)
+
+exports("ggPanelLayout", copyLayout)
+
 exports("ggPanelHide", function()
     stopEditing()
+    setLayout({ shown = false })
 
     state.enabled = false
     state.open    = false

@@ -154,6 +154,22 @@ function gg.panel.toggle(open)
     return exports.gg_lib:ggPanelToggle(open) == true
 end
 
+-- Where the panel is right now, in vh: { shown, folded, side = "right" | "left", top, width, height, inset } (folded:
+-- the key cap's box; open: the panel's). A job's own menu docks beside it with this.
+function gg.panel.layout()
+    local ok, layout = pcall(function() return exports.gg_lib:ggPanelLayout() end)
+
+    return ok and type(layout) == "table" and layout or { shown = false, folded = true, side = "right", top = 0, width = 0, height = 0, inset = 0 }
+end
+
+-- fn(layout) whenever the panel opens, folds, moves, is reset or goes (the same table as gg.panel.layout). Returns the
+-- event handler, for RemoveEventHandler.
+function gg.panel.onLayout(fn)
+    if type(fn) ~= "function" then return nil end
+
+    return AddEventHandler("gg_lib:panel:layout", fn)
+end
+
 function gg.panel.isOpen()
     return exports.gg_lib:ggPanelIsOpen() == true
 end
