@@ -58,6 +58,28 @@ local provider = setmetatable({}, {
     end,
 })
 
+-- A script's canInteract runs every frame the player aims, and one that throws (a native on a car whose model is
+-- streamed out, Sag 12-19: "that error does not happen") would spam the console from inside the target script. It
+-- runs guarded, as on gg_lib's own press-E (bridge/target/_native): a throw hides the option and is said once.
+local failedOnce = {}
+
+local function guarded(check, name)
+    if type(check) ~= "function" then return check end
+
+    return function(...)
+        local ok, shows = pcall(check, ...)
+
+        if ok then return shows end
+
+        if not failedOnce[check] then
+            failedOnce[check] = true
+            print(("^1[gg_lib] %s: canInteract of '%s' failed: %s^0"):format(GetCurrentResourceName(), tostring(name), tostring(shows)))
+        end
+
+        return false
+    end
+end
+
 local function unpackOptions(parameters)
     if type(parameters) ~= "table" then return {}, nil end
 
@@ -83,7 +105,7 @@ local function toProvider(parameters)
             anyItem     = option.anyItem,
             groups      = option.groups or option.job or option.gang,
             bones       = option.bones or option.bone,
-            canInteract = option.canInteract,
+            canInteract = guarded(option.canInteract, option.name or option.label),
             onSelect    = option.onSelect or option.action,
             event       = option.event,
             serverEvent = option.serverEvent,
