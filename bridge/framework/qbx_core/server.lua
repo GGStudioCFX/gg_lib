@@ -76,8 +76,12 @@ gg.framework.GetInventory = function(source)
     return items
 end
 
+-- Qbox keeps its items in ox_inventory: one item's data (nil when there is no such item), or every item when no
+-- name is given.
 gg.framework.getItemTable = function(item)
-    return "Item Data" -- Qbox Inventory Handles This
+    if not item then return ox_inventory:Items() end
+
+    return ox_inventory:Items(item) or nil
 end
 
 gg.framework.RegisterUsableItem = function(item, cb)

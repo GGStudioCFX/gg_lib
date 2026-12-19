@@ -2,10 +2,12 @@ gg.framework = gg.framework or {}
 
 local qbx_core = exports['qbx_core']
 
+-- Qbox keeps its items in ox_inventory: one item's data (nil when there is no such item, never its name back), or
+-- every item when no name is given.
 gg.framework.getItemTable = function(item)
     if not item then return exports.ox_inventory:Items() end
-    local itemData = exports.ox_inventory:Items(item)
-    return itemData or item
+
+    return exports.ox_inventory:Items(item) or nil
 end
 
 gg.framework.GetPlayerGroupInfo = function(job)
