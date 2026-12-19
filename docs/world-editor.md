@@ -51,6 +51,7 @@ The Explorer is built from what the job declares, so no job needs editor code of
 | `settings.shape.positions({...})` (a `list` of `coords`) | one list |
 | a single `coords` setting | one spot (a pin that can be moved, never two) |
 | a list of rows with position columns (`settings.column.positions`, a `coords` column) | the list, then a branch per value of its first `row_fields` enum (else its first enum column), then each row, then the row's columns. Boosting's places: Places > Car Theft > 1 · Rockford Hills > Spot / Points |
+| a list of rows with a list of rows inside each row (a route's stops) | the same, with the inner list as one of the row's columns: one point per inner row. See "Lists inside rows" |
 | `edit_mode = "polygon"` (zones), `view = "map"`, `server_only` | not shown: zones keep the Studio's own outline tools |
 
 A row is named by its `label`, `name` or `title`, else by its number in its branch and the GTA area of its first
@@ -65,6 +66,42 @@ GTA's own 86 districts in 9 regions; see `places.md`), shown in Properties and s
 Clicking a branch focuses it: its pins light up in its colour (the rest dim), the camera frames them, and Add puts new
 points in it (a branch of several lists asks for one first). Each mission, row or list gets its own colour; a long
 list is coloured by region, the same colours as the place map.
+
+## Lists inside rows
+
+A route often keeps its stops as a list of rows inside its own row: Garbage's routes have Areas (a Center each) and
+Stops (a Position, a Stage and a Trash prop each), Bus's routes have Stops (a Bus Stop spot and Waiting Spots each).
+Marking the outer list is enough:
+
+```lua
+settings.define("settings.routes.list", settings.shape.rows({
+    group  = "routes",
+    label  = "Routes",
+    editor = "Edit Routes",
+    item   = ROUTE_COLUMNS,   -- its `areas` and `stops` columns are lists of rows with a `coords` column
+    ...
+}))
+```
+
+| In each outer row | In the editor |
+| --- | --- |
+| the inner list's main spot (the `coords` column its `add_place` names, else its first) | one list per outer row, a point per inner row: Routes > Location Cleanup > Davis Pickup > Stops > #1, #2 |
+| each inner row's other positions (a second `coords`, a points column) | a group of their own per inner row: Downtown Loop > Stops #3 · Waiting Spots |
+
+- **Move** a point: that inner row's position (and heading) changes, nothing else of it.
+- **Add** a point: a new inner row from the inner list's `item_default` (each column's own `default` where it has
+  none), with a fresh key (`auto_key`, `unique_key`: the highest number + 1, as the Studio's Add) and its name
+  numbered when another row has it ("New Stop 2"). Past `max_items` it is refused and says so.
+- **Delete** a point: that inner row goes and the rest close up in order. Under `min_items` it is refused.
+- **Ctrl+Z** on a delete brings the row back whole (Stage, prop and all), in its place.
+- An inner list its `when` hides for a row (Garbage's Areas on a Location Cleanup) is not shown for that row.
+- `editor = false` on the inner list, or on one of its columns, keeps it out. With the main spot kept out, no other
+  spot takes its place: the rows can then only be added or removed in `/ggsettings`.
+- The inner rows' other fields (Stage, Trash, Radius) stay in `/ggsettings`, which is refused while an admin holds the
+  list here, as for any list. The hold, the backups, Too close, the areas and the live redraw are the same as for
+  every other list.
+
+A point is numbered by its place in the list (#3 is the third inner row with a position).
 
 ## Camera (Roblox Studio's)
 
@@ -101,7 +138,7 @@ list is coloured by region, the same colours as the place map.
 | `preview_model` (or `preview_object.model`) | what each point stands for, shown on the cursor while adding and on the picked point: a ped (a stand spot), a vehicle or a prop. No model: a plain ped |
 | `preview` (a scene) | what is really at the point, instead of a stand-in ped (Sag 12-12: "for this one we just want to pass like a box ... Sometimes it might be like a whole scene ... a ped holding, or like a ped interacting, doing an animation while looking at a box"). See below |
 | `editor = "Edit Routes"` / `true` (on the setting) | puts the list in the editor, those words on its button in /ggsettings (`true`: "Edit in World"). Unmarked lists are never in it |
-| `editor = false` (on a column) | keeps that column of a marked list out |
+| `editor = false` (on a column) | keeps that column of a marked list out (a list inside its rows too, or one of that list's columns) |
 | `min_gap` | metres two shown points may come to each other (else 0.75). Closer points draw red, say **Too close** in the tree (a list: how many), and the picked one names the point it is near ("1.2 m from Houses 7: keep points 3 m apart"); a new one there is refused |
 | `heading = false` | plain points (vector3): saved with heading 0, never turned |
 | `nullable = true` (a single spot) | the spot may be removed |

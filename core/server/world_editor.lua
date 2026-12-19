@@ -36,6 +36,12 @@ gg.print = gg.print or { error = print, warn = print, log = print }
 -- are already set up in the game natively ... a very strong starting point into the editors as like, one of the
 -- identifiers for a location").
 --
+-- Lists inside rows (12-18, the Garbage Job Director: Garbage's routes keep their Areas and Stops as lists of rows in
+-- each route, and `editor = "Edit Routes"` on them showed nothing): a column of a marked row list that is itself a list
+-- of rows with a `coords` column shows, per outer row, one list with a point per inner row. Moving a point moves that
+-- inner row, adding one adds an inner row (its list's item_default), deleting one removes that row; nothing else of
+-- the inner rows is touched. See "Lists inside rows" below.
+--
 -- One editor per list: the admin who picks a list in the editor holds it until he picks another, leaves, or goes
 -- quiet for IDLE_MS. Nobody else can change it meanwhile, in the editor or in /ggsettings (settings_host's save asks
 -- GGWorldEditor.holder). Every change is saved at once through the script's own settings store (ggSettingsApply),
@@ -52,6 +58,8 @@ local locks   = {}   -- "resource|path" -> { src, name, at }
 local holding = {}   -- src -> the "resource|path" he holds
 local traffic = true -- the editor bucket's traffic and peds, for everyone in it
 local sessions = {}  -- src -> { resource, id, paths }: his editor session's backup
+local buried = {}    -- src -> the inner rows his editor removed this session, so Ctrl+Z brings each back whole
+local BURIED_MAX = 100
 
 local function lockKey(resource, path)
     return resource .. "|" .. path
@@ -343,8 +351,257 @@ local function branchOf(entry)
     return pick.key, labels
 end
 
+--------------------------------------------------
+-- MARK: Lists inside rows
+--------------------------------------------------
+
+-- 12-18. A column of a row list can itself be a list of rows with positions of their own: Garbage's routes keep their
+-- Areas (a Center each) and Stops (a Position each) that way, Bus its stops (a Bus Stop spot and Waiting Spots each).
+-- Per row of the marked list, such an inner list shows as:
+--   * its main spot (the `coords` column its `add_place` names, else its first): ONE list with a point per inner row.
+--     Moving a point moves that inner row; adding one adds an inner row (from the inner list's item_default, each
+--     column's own default where it has none, a fresh auto_key / unique_key and name); deleting one removes that
+--     inner row (min_items / max_items kept). Nothing else of an inner row is touched. Ctrl+Z on a delete brings the
+--     row back whole (`buried`).
+--   * each inner row's other positions (a second spot, a list of points): a group of their own per inner row.
+-- `editor = false` on the inner list or on one of its columns keeps it out; an inner list whose `when` hides it for a
+-- row (Garbage: Areas only on an Area Cleanup) is not shown for that row.
+
+local function fieldOf(items, key)
+    for _, field in ipairs(type(items) == "table" and items or {}) do
+        if type(field) == "table" and field.key == key then return field end
+    end
+
+    return nil
+end
+
+-- A column's value in a row: its own key, else a dotted path ("crew.min" is row.crew.min).
+local function readKey(row, key)
+    if type(row) ~= "table" or type(key) ~= "string" then return nil end
+
+    if row[key] ~= nil then return row[key] end
+
+    local value = row
+
+    for part in key:gmatch("[^%.]+") do
+        if type(value) ~= "table" then return nil end
+
+        value = value[part]
+    end
+
+    return value
+end
+
+-- Writes a column of a row that is already a copy; the tables a dotted path goes through are copied first, so the
+-- stored rows are never changed in place.
+local function writeKey(row, key, value)
+    if row[key] ~= nil or not key:find(".", 1, true) then
+        row[key] = value
+        return
+    end
+
+    local parts = {}
+
+    for part in key:gmatch("[^%.]+") do parts[#parts + 1] = part end
+
+    local at = row
+
+    for index = 1, #parts - 1 do
+        local copy = {}
+
+        for k, v in pairs(type(at[parts[index]]) == "table" and at[parts[index]] or {}) do copy[k] = v end
+
+        at[parts[index]] = copy
+        at = copy
+    end
+
+    at[parts[#parts]] = value
+end
+
+local function shallow(row)
+    local copy = {}
+
+    for key, value in pairs(row) do copy[key] = value end
+
+    return copy
+end
+
+-- A column's `when` (as the Studio reads it): every key's value in the row is one of those listed.
+local function whenMatches(when, row)
+    if type(when) ~= "table" then return true end
+
+    for key, wanted in pairs(when) do
+        local held = readKey(row, key)
+        local found = false
+
+        for _, value in ipairs(type(wanted) == "table" and wanted or { wanted }) do
+            if value == held then found = true break end
+        end
+
+        if not found then return false end
+    end
+
+    return true
+end
+
+-- A column that is a list of rows with positions: { field, main (its main spot), spots (its other spots), lists
+-- (its lists of points) }; nil for any other column.
+local function innerOf(field)
+    if type(field) ~= "table" or field.type ~= "list" or type(field.item) ~= "table" or type(field.key) ~= "string" then return nil end
+
+    if field.editor == false or field.server_only or field.edit_mode == "polygon" or field.view == "map" then return nil end
+
+    -- The main spot: the coords column add_place names, else the first. Kept out (editor = false), no other spot takes
+    -- its place: deleting a point there would remove whole rows.
+    local main = nil
+
+    for _, column in ipairs(field.item) do
+        if type(column) == "table" and type(column.key) == "string" and isSpot(column) then
+            main = main or column
+
+            if column.key == field.add_place then main = column break end
+        end
+    end
+
+    if main and main.editor == false then main = nil end
+
+    local spots, lists = {}, {}
+
+    for _, column in ipairs(field.item) do
+        if type(column) == "table" and type(column.key) == "string" and column.editor ~= false and column ~= main then
+            if isSpot(column) then
+                spots[#spots + 1] = column
+            elseif isPoints(column) then
+                lists[#lists + 1] = column
+            end
+        end
+    end
+
+    if not main and #spots == 0 and #lists == 0 then return nil end
+
+    return { field = field, main = main, spots = spots, lists = lists }
+end
+
+-- The inner rows' main points, and the inner row each one is (a row with no position there has no point).
+local function mainPoints(inner, list)
+    local points, at = {}, {}
+
+    if not inner.main or type(list) ~= "table" then return points, at end
+
+    for number, item in ipairs(list) do
+        if type(item) == "table" and whenMatches(inner.main.when, item) then
+            local point = pointOf(readKey(item, inner.main.key))[1]
+
+            if point then
+                points[#points + 1] = point
+                at[#at + 1] = number
+            end
+        end
+    end
+
+    return points, at
+end
+
+-- Which inner row a group of its own is (its id or name, else where its main spot is), so a save made before the
+-- inner rows shifted (one removed above it) is refused rather than written to the row now in its place.
+local function innerMark(inner, item)
+    local id = rowId(item)
+
+    if id then return id end
+
+    local point = inner.main and pointOf(readKey(item, inner.main.key))[1]
+
+    if point then return ("%.2f,%.2f,%.2f"):format(point.x, point.y, point.z) end
+
+    return ""
+end
+
+local function innerTitle(inner, item, number)
+    for _, key in ipairs({ "label", "name", "title" }) do
+        if type(item[key]) == "string" and item[key] ~= "" then return item[key] end
+    end
+
+    return ("%s #%d"):format(inner.field.label or inner.field.key, number)
+end
+
+local function samePoint(a, b)
+    if not a or not b then return false end
+
+    local turn = math.abs(((a.heading or 0.0) - (b.heading or 0.0)) % 360)
+
+    return math.abs(a.x - b.x) < 0.001 and math.abs(a.y - b.y) < 0.001 and math.abs(a.z - b.z) < 0.001
+        and math.min(turn, 360 - turn) < 0.01
+end
+
+-- The next free key for a new inner row, as the Studio picks it: the highest number held + 1 (a string unless the
+-- column is a number), or an enum's first option no row has.
+local function freshKey(def, rows, key)
+    local field = fieldOf(def.item, key)
+    local taken, top = {}, 0
+
+    for _, item in ipairs(rows) do
+        local held = type(item) == "table" and readKey(item, key) or nil
+
+        if held ~= nil then
+            taken[tostring(held)] = true
+
+            local number = tonumber(held)
+
+            if number and number > top then top = math.floor(number) end
+        end
+    end
+
+    if field and type(field.options) == "table" and #field.options > 0 then
+        for _, option in ipairs(field.options) do
+            local value = type(option) == "table" and option.value or option
+
+            if value ~= nil and not taken[tostring(value)] then return value end
+        end
+
+        return nil
+    end
+
+    local nextKey = top + 1
+
+    while taken[tostring(nextKey)] do nextKey = nextKey + 1 end
+
+    return (field and (field.type == "integer" or field.type == "number")) and nextKey or tostring(nextKey)
+end
+
+-- A new row's name is its item_default's, numbered when another row has it ("New Stop 2"), as in the Studio.
+local function freshName(def, rows, row)
+    for _, key in ipairs({ "label", "name" }) do
+        local field = fieldOf(def.item, key)
+
+        if field and (field.type or "string") == "string" then
+            local given = row[key]
+
+            if type(given) ~= "string" or given:match("^%s*$") then return end
+
+            given = given:match("^%s*(.-)%s*$")
+
+            local taken = {}
+
+            for _, other in ipairs(rows) do
+                if type(other) == "table" and type(other[key]) == "string" then taken[other[key]:match("^%s*(.-)%s*$"):lower()] = true end
+            end
+
+            local name, count = given, 2
+
+            while taken[name:lower()] do
+                name = ("%s %d"):format(given, count)
+                count = count + 1
+            end
+
+            row[key] = name
+
+            return
+        end
+    end
+end
+
 -- What a row is called when it has no name of its own: its number among its branch and the area of its first point.
-local function rowTitle(row, number, columns)
+local function rowTitle(row, number, columns, inners)
     local named = nil
 
     if type(row) == "table" then
@@ -361,6 +618,15 @@ local function rowTitle(row, number, columns)
         local area = first and areaAt(first)
 
         if area then return ("%d · %s"):format(number, area.name) end
+    end
+
+    for _, inner in ipairs(inners or {}) do
+        if type(row) == "table" and whenMatches(inner.field.when, row) then
+            local first = mainPoints(inner, readKey(row, inner.field.key))[1]
+            local area = first and areaAt(first)
+
+            if area then return ("%d · %s"):format(number, area.name) end
+        end
     end
 
     return ("%d"):format(number)
@@ -414,15 +680,17 @@ local function groupsOf(resource, described, only)
                     points   = tagAreas(pointOf(entry.value)),
                 }
             elseif entry.type == "list" and type(entry.item) == "table" and type(entry.value) == "table" then
-                local columns = {}
+                local columns, inners = {}, {}
 
                 for _, field in ipairs(entry.item) do
                     if (isPoints(field) or isSpot(field)) and type(field.key) == "string" and field.editor ~= false then
                         columns[#columns + 1] = field
+                    else
+                        inners[#inners + 1] = innerOf(field)
                     end
                 end
 
-                if #columns > 0 then
+                if #columns > 0 or #inners > 0 then
                     local branchKey, branchLabels = branchOf(entry)
                     local numbers = {}
 
@@ -431,7 +699,35 @@ local function groupsOf(resource, described, only)
 
                         numbers[branch or ""] = (numbers[branch or ""] or 0) + 1
 
-                        local title = rowTitle(row, numbers[branch or ""], columns)
+                        local title = rowTitle(row, numbers[branch or ""], columns, inners)
+
+                        -- A group of a list inside this row (its main spot, or one inner row's own positions).
+                        local function innerGroup(column, label, def, outer, points, single)
+                            out[#out + 1] = {
+                                key          = ("%s|%s|%d|%s"):format(resource, entry.path, index, column),
+                                resource     = resource,
+                                script       = script,
+                                section      = section,
+                                path         = entry.path,
+                                list         = entry.label or entry.path,
+                                row          = index,
+                                row_id       = rowId(row),
+                                row_label    = title,
+                                branch       = branch,
+                                branch_label = branch and (branchLabels[branch] or branch) or nil,
+                                column       = column,
+                                label        = label,
+                                single       = single or nil,
+                                nullable     = single and def.nullable == true or nil,
+                                heading      = def.heading ~= false,
+                                model        = previewOf(def) or previewOf(outer),
+                                preview      = sceneOf(def) or sceneOf(outer),
+                                gap          = finite(def.min_gap) or finite(outer.min_gap),
+                                face         = faceFor({ editor_icon = def.editor_icon or outer.editor_icon },
+                                    ("%s %s %s %s"):format(def.label or "", def.key, outer.label or "", entry.label or "")),
+                                points       = tagAreas(points),
+                            }
+                        end
 
                         for _, field in ipairs(columns) do
                             local value = type(row) == "table" and row[field.key] or nil
@@ -460,6 +756,42 @@ local function groupsOf(resource, described, only)
                                 face         = faceFor(field, ("%s %s %s"):format(field.label or "", field.key, entry.label or "")),
                                 points       = tagAreas(single and pointOf(value) or pointsOf(value)),
                             }
+                        end
+
+                        -- Its lists inside (MARK: Lists inside rows): the main spot as one list, then each inner
+                        -- row's own other positions.
+                        for _, inner in ipairs(type(row) == "table" and inners or {}) do
+                            if whenMatches(inner.field.when, row) then
+                                local list = readKey(row, inner.field.key)
+                                local listLabel = inner.field.label or inner.field.key
+
+                                list = type(list) == "table" and list or {}
+
+                                if inner.main then
+                                    innerGroup(inner.field.key, listLabel, inner.main, inner.field, (mainPoints(inner, list)), false)
+                                end
+
+                                for number, item in ipairs(list) do
+                                    if type(item) == "table" then
+                                        local mark = innerMark(inner, item)
+                                        local name = innerTitle(inner, item, number)
+
+                                        for _, spot in ipairs(inner.spots) do
+                                            if whenMatches(spot.when, item) then
+                                                innerGroup(("%s/%d@%s/%s"):format(inner.field.key, number, mark, spot.key), ("%s · %s"):format(name, spot.label or spot.key),
+                                                    spot, inner.field, pointOf(readKey(item, spot.key)), true)
+                                            end
+                                        end
+
+                                        for _, field in ipairs(inner.lists) do
+                                            if whenMatches(field.when, item) then
+                                                innerGroup(("%s/%d@%s/%s"):format(inner.field.key, number, mark, field.key), ("%s · %s"):format(name, field.label or field.key),
+                                                    field, inner.field, pointsOf(readKey(item, field.key)), false)
+                                            end
+                                        end
+                                    end
+                                end
+                            end
                         end
                     end
                 end
@@ -571,7 +903,7 @@ function GGWorldEditor.changed(resource, paths, actor)
 
         if entry and entry.type == "list" and type(entry.item) == "table" then
             for _, field in ipairs(entry.item) do
-                if isPoints(field) or isSpot(field) then rows = true break end
+                if isPoints(field) or isSpot(field) or innerOf(field) then rows = true break end
             end
         end
 
@@ -652,32 +984,17 @@ local function readIndex(resource)
     return readJsonKvp(indexKey(resource)) or {}
 end
 
-local function countPoints(value)
-    if type(value) ~= "table" then return 0 end
+-- Every position in a list as kept: a plain list's, a row's columns' and (12-18) the lists inside its rows'.
+local function countPoints(value, depth)
+    depth = depth or 0
+
+    if type(value) ~= "table" or depth > 8 then return 0 end
 
     if value.x ~= nil then return 1 end
 
     local count = 0
 
-    for _, item in ipairs(value) do
-        if type(item) == "table" then
-            if item.x ~= nil then
-                count = count + 1
-            else
-                for _, field in pairs(item) do
-                    if type(field) == "table" then
-                        if field.x ~= nil then
-                            count = count + 1
-                        else
-                            for _, inner in ipairs(field) do
-                                if type(inner) == "table" and inner.x ~= nil then count = count + 1 end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
+    for _, item in pairs(value) do count = count + countPoints(item, depth + 1) end
 
     return count
 end
@@ -740,6 +1057,216 @@ local function keepBefore(src, resource, path, value, label)
 end
 
 --------------------------------------------------
+-- MARK: Saving a list inside a row
+--------------------------------------------------
+
+-- A new inner row for a point added in the editor: the one a Ctrl+Z is taking back (removed this session at that very
+-- point, so it comes back whole), else the inner list's item_default with each column's own default where it has
+-- none and a fresh name; its keys (auto_key, unique_key) are made free; its main spot is the point.
+local function newInner(src, inner, rows, point, place, raised)
+    local def = inner.field
+    local row, back = nil, false
+    local graves = buried[src] or {}
+
+    for index = #graves, 1, -1 do
+        local grave = graves[index]
+
+        if not raised[index] and grave.place == place and samePoint(grave.point, point) then
+            raised[index] = true
+            row, back = plainOf(grave.row), true
+            break
+        end
+    end
+
+    if not row then
+        row = type(def.item_default) == "table" and plainOf(def.item_default) or {}
+
+        for _, field in ipairs(def.item) do
+            if type(field) == "table" and type(field.key) == "string" and field.default ~= nil and readKey(row, field.key) == nil then
+                writeKey(row, field.key, plainOf(field.default))
+            end
+        end
+
+        freshName(def, rows, row)
+    end
+
+    local keys, seen = {}, {}
+
+    for _, key in ipairs({ def.auto_key, def.unique_key, def.merge_key }) do
+        if type(key) == "string" and not seen[key] then
+            seen[key] = true
+            keys[#keys + 1] = key
+        end
+    end
+
+    for _, key in ipairs(keys) do
+        local held, taken = readKey(row, key), false
+
+        for _, other in ipairs(rows) do
+            if type(other) == "table" and held ~= nil and tostring(readKey(other, key)) == tostring(held) then taken = true break end
+        end
+
+        if (key == def.auto_key and not back) or held == nil or held == "" or taken then
+            writeKey(row, key, freshKey(def, rows, key))
+        end
+    end
+
+    writeKey(row, inner.main.key, point)
+
+    return row
+end
+
+-- One change to a list inside row `outer` (its copy `copy` gets the new list): `column` names the inner list (its main
+-- spot: "stops") or one inner row's own positions ("stops/3@<mark>/waiting"). Answers true and what to keep once the
+-- store has taken it, or false and why.
+local function innerSave(src, resource, path, rowIndex, outer, copy, items, column, points)
+    local key, number, mark, part = column:match("^(.-)/(%d+)@(.*)/([^/]+)$")
+    local inner = innerOf(fieldOf(items, key or column))
+
+    if not inner or not whenMatches(inner.field.when, outer) then return false, "gone" end
+
+    local def = inner.field
+    local list = readKey(outer, def.key)
+
+    list = type(list) == "table" and list or {}
+
+    if key then
+        -- One inner row's own spot or points: that row alone changes.
+        number = tonumber(number)
+
+        local item = list[number]
+
+        if type(item) ~= "table" or innerMark(inner, item) ~= mark then return false, "rows_moved" end
+
+        local target, single = nil, false
+
+        for _, spot in ipairs(inner.spots) do
+            if spot.key == part then target, single = spot, true end
+        end
+
+        for _, field in ipairs(inner.lists) do
+            if field.key == part then target = field end
+        end
+
+        if not target or not whenMatches(target.when, item) then return false, "gone" end
+
+        local changed = shallow(item)
+
+        if single then
+            if #points > 1 then return false, "bad" end
+
+            if #points == 0 and target.nullable ~= true then return false, "required" end
+
+            writeKey(changed, target.key, points[1])
+        else
+            writeKey(changed, target.key, points)
+        end
+
+        local fresh = {}
+
+        for index, other in ipairs(list) do fresh[index] = other end
+
+        fresh[number] = changed
+        writeKey(copy, def.key, fresh)
+
+        return true
+    end
+
+    if not inner.main then return false, "gone" end
+
+    -- The main spot: one point per inner row. The new list differs from the inner rows' points by one change (a move,
+    -- an add, a delete, or a Ctrl+Z / Ctrl+Y of one): the points both start and end with stay as they are, and the
+    -- ones between are matched up in order (moved), removed or added.
+    local before, at = mainPoints(inner, list)
+    local count, total = #before, #points
+    local head, tail = 0, 0
+
+    while head < count and head < total and samePoint(before[head + 1], points[head + 1]) do head = head + 1 end
+
+    while tail < count - head and tail < total - head and samePoint(before[count - tail], points[total - tail]) do tail = tail + 1 end
+
+    local paired = math.min(count - head - tail, total - head - tail)
+    local moved, gone, adds = {}, {}, {}
+
+    for k = 1, paired do moved[at[head + k]] = points[head + k] end
+    for k = head + paired + 1, count - tail do gone[at[k]] = true end
+    for k = head + paired + 1, total - tail do adds[#adds + 1] = points[k] end
+
+    -- New rows go after the inner row of the point before them (before the first point's row, or at the end of an
+    -- empty list).
+    local anchor = 0
+
+    if head + paired > 0 then
+        anchor = at[head + paired]
+    elseif at[1] then
+        anchor = at[1] - 1
+    else
+        anchor = #list
+    end
+
+    local out, bury, raised = {}, {}, {}
+    local place = ("%s|%s|%s|%s"):format(resource, path, rowId(outer) or tostring(rowIndex), def.key)
+
+    local function addAll()
+        for _, point in ipairs(adds) do
+            local taken = {}
+
+            for _, other in ipairs(list) do taken[#taken + 1] = other end
+            for _, other in ipairs(out) do taken[#taken + 1] = other end
+
+            out[#out + 1] = newInner(src, inner, taken, point, place, raised)
+        end
+    end
+
+    if anchor == 0 then addAll() end
+
+    for index, item in ipairs(list) do
+        if gone[index] then
+            bury[#bury + 1] = { place = place, point = pointOf(readKey(item, inner.main.key))[1], row = plainOf(item) }
+        elseif moved[index] and not samePoint(moved[index], pointOf(readKey(item, inner.main.key))[1]) then
+            local changed = shallow(item)
+
+            writeKey(changed, inner.main.key, moved[index])
+            out[#out + 1] = changed
+        else
+            out[#out + 1] = item
+        end
+
+        if index == anchor then addAll() end
+    end
+
+    local label = def.label or def.key
+    local least, most = tonumber(def.min_items), tonumber(def.max_items)
+
+    if least and #out < least and #out < #list then
+        return false, "rejected", ("%s needs at least %d entries"):format(label, least)
+    end
+
+    if most and #out > most and #out > #list then
+        return false, "rejected", ("%s holds at most %d entries"):format(label, most)
+    end
+
+    writeKey(copy, def.key, out)
+
+    -- Once the store has it: the removed rows are kept for a Ctrl+Z, the ones brought back leave the graveyard.
+    return true, function()
+        local graves = buried[src] or {}
+
+        for index = #graves, 1, -1 do
+            if raised[index] then table.remove(graves, index) end
+        end
+
+        for _, grave in ipairs(bury) do
+            if grave.point then graves[#graves + 1] = grave end
+        end
+
+        while #graves > BURIED_MAX do table.remove(graves, 1) end
+
+        buried[src] = graves
+    end
+end
+
+--------------------------------------------------
 -- MARK: Callbacks
 --------------------------------------------------
 
@@ -772,6 +1299,7 @@ GGCallback.register("gg_lib:worldeditor:open", function(src, data)
 
     viewers[src] = job.resource
     sessions[src] = nil
+    buried[src] = nil
 
     return true, {
         resource = job.resource,
@@ -867,6 +1395,7 @@ GGCallback.register("gg_lib:worldeditor:save", function(src, data)
     local before = plainOf(entry.value)
     local value = points
     local row = tonumber(data.row)
+    local kept = nil   -- a list inside a row: what to keep once the store has the change
 
     if row then
         local rows = entry.value
@@ -884,22 +1413,21 @@ GGCallback.register("gg_lib:worldeditor:save", function(src, data)
 
         for key, item in pairs(rows[row]) do copy[key] = item end
 
-        local field = nil
+        local field = fieldOf(entry.item, column)
 
-        for _, candidate in ipairs(entry.item or {}) do
-            if candidate.key == column then field = candidate break end
-        end
-
-        if not field then return false, "gone" end
-
-        if isSpot(field) then
+        if field and isSpot(field) then
             if #points == 0 and field.nullable ~= true then return false, "required" end
 
             copy[column] = points[1]
-        elseif isPoints(field) then
+        elseif field and isPoints(field) then
             copy[column] = points
         else
-            return false, "gone"
+            -- A list inside the row (MARK: Lists inside rows), or nothing the editor shows.
+            local ok, result, words = innerSave(src, resource, path, row, rows[row], copy, entry.item, column, points)
+
+            if not ok then return false, result, words end
+
+            kept = result
         end
 
         value[row] = copy
@@ -922,6 +1450,8 @@ GGCallback.register("gg_lib:worldeditor:save", function(src, data)
     end
 
     if not response.ok then return false, "rejected", errorText(response.result) end
+
+    if kept then kept() end
 
     keepBefore(src, resource, path, before, entry.label)
 
@@ -1010,6 +1540,7 @@ GGCallback.register("gg_lib:worldeditor:restore", function(src, data)
 
     -- What he changes next starts a new session backup.
     sessions[src] = nil
+    buried[src] = nil
 
     local fresh = describeOf(resource)
     local out = {}
@@ -1038,6 +1569,7 @@ end)
 GGCallback.register("gg_lib:worldeditor:close", function(src, data)
     viewers[src] = nil
     sessions[src] = nil
+    buried[src] = nil
 
     if release(src) then broadcastLocks() end
 
@@ -1063,6 +1595,7 @@ AddEventHandler("playerDropped", function()
 
     viewers[src] = nil
     sessions[src] = nil
+    buried[src] = nil
 
     if release(src) then broadcastLocks() end
 end)
