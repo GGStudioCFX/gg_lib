@@ -156,7 +156,7 @@ local function field(value, key)
     return ok and out or nil
 end
 
-local function pointsOf(list)
+local function pointsOf(list, keepModel)
     local out = {}
 
     if type(list) ~= "table" then return out end
@@ -168,7 +168,13 @@ local function pointsOf(list)
             local x, y, z = finite(point.x), finite(point.y), finite(point.z)
 
             if x and y and z then
-                out[#out + 1] = { x = x, y = y, z = z, heading = (finite(point.heading) or finite(point.w) or 0.0) % 360 }
+                -- A point's own model (a list with point_model, MARK: Lists inside rows), only from the page's save.
+                local model = keepModel and type(point) == "table" and point.model or nil
+
+                out[#out + 1] = {
+                    x = x, y = y, z = z, heading = (finite(point.heading) or finite(point.w) or 0.0) % 360,
+                    model = type(model) == "string" and model ~= "" and #model <= 64 and model or nil,
+                }
             end
         end
     end
@@ -479,7 +485,63 @@ local function innerOf(field)
 
     if not main and #spots == 0 and #lists == 0 then return nil end
 
-    return { field = field, main = main, spots = spots, lists = lists }
+    -- 12-19 (Sag on Garbage's stops: "prop type"): `point_model` names the enum column that is each inner row's model
+    -- (a stop's bag, bin or dumpster). Each point then shows as its own model, the page picks it, and a save writes it.
+    local model = nil
+
+    if main and type(field.point_model) == "string" then
+        for _, column in ipairs(field.item) do
+            if type(column) == "table" and column.key == field.point_model and column.type == "enum" then model = column break end
+        end
+    end
+
+    return { field = field, main = main, spots = spots, lists = lists, model = model }
+end
+
+-- The models a point_model list may take, as { value, label } from its enum column.
+local function modelChoices(inner)
+    local out = {}
+    local options = inner.model and inner.model.options
+
+    for _, option in ipairs(type(options) == "table" and options or {}) do
+        local value = type(option) == "table" and option.value or option
+
+        if type(value) == "string" and value ~= "" then
+            out[#out + 1] = { value = value, label = type(option) == "table" and type(option.label) == "string" and option.label or value }
+        end
+    end
+
+    return out
+end
+
+local function allowedModel(inner, value)
+    if not inner.model or type(value) ~= "string" or value == "" or #value > 64 then return false end
+
+    if inner.model.allow_unlisted == true then return true end
+
+    for _, option in ipairs(modelChoices(inner)) do
+        if option.value == value then return true end
+    end
+
+    return false
+end
+
+-- An inner row's main point, with its model when the list names one.
+local function rowPoint(inner, item)
+    local point = pointOf(readKey(item, inner.main.key))[1]
+
+    if point and inner.model then
+        local held = readKey(item, inner.model.key)
+
+        point.model = type(held) == "string" and held ~= "" and held or nil
+    end
+
+    return point
+end
+
+-- A point as a list keeps it: its place and facing, never the model it carried.
+local function placeOf(point)
+    return point and { x = point.x, y = point.y, z = point.z, heading = point.heading } or nil
 end
 
 -- The inner rows' main points, and the inner row each one is (a row with no position there has no point).
@@ -490,7 +552,7 @@ local function mainPoints(inner, list)
 
     for number, item in ipairs(list) do
         if type(item) == "table" and whenMatches(inner.main.when, item) then
-            local point = pointOf(readKey(item, inner.main.key))[1]
+            local point = rowPoint(inner, item)
 
             if point then
                 points[#points + 1] = point
@@ -530,7 +592,7 @@ local function samePoint(a, b)
     local turn = math.abs(((a.heading or 0.0) - (b.heading or 0.0)) % 360)
 
     return math.abs(a.x - b.x) < 0.001 and math.abs(a.y - b.y) < 0.001 and math.abs(a.z - b.z) < 0.001
-        and math.min(turn, 360 - turn) < 0.01
+        and math.min(turn, 360 - turn) < 0.01 and (a.model == nil or b.model == nil or a.model == b.model)
 end
 
 -- The next free key for a new inner row, as the Studio picks it: the highest number held + 1 (a string unless the
@@ -702,7 +764,7 @@ local function groupsOf(resource, described, only)
                         local title = rowTitle(row, numbers[branch or ""], columns, inners)
 
                         -- A group of a list inside this row (its main spot, or one inner row's own positions).
-                        local function innerGroup(column, label, def, outer, points, single)
+                        local function innerGroup(column, label, def, outer, points, single, pick)
                             out[#out + 1] = {
                                 key          = ("%s|%s|%d|%s"):format(resource, entry.path, index, column),
                                 resource     = resource,
@@ -725,6 +787,10 @@ local function groupsOf(resource, described, only)
                                 gap          = finite(def.min_gap) or finite(outer.min_gap),
                                 face         = faceFor({ editor_icon = def.editor_icon or outer.editor_icon },
                                     ("%s %s %s %s"):format(def.label or "", def.key, outer.label or "", entry.label or "")),
+                                -- A point_model list: the models its points may take, and a new point's (item_default).
+                                models        = pick and pick.choices or nil,
+                                model_default = pick and pick.default or nil,
+                                model_label   = pick and pick.label or nil,
                                 points       = tagAreas(points),
                             }
                         end
@@ -768,7 +834,19 @@ local function groupsOf(resource, described, only)
                                 list = type(list) == "table" and list or {}
 
                                 if inner.main then
-                                    innerGroup(inner.field.key, listLabel, inner.main, inner.field, (mainPoints(inner, list)), false)
+                                    local pick = nil
+
+                                    if inner.model then
+                                        local default = type(inner.field.item_default) == "table" and readKey(inner.field.item_default, inner.model.key)
+
+                                        pick = {
+                                            choices = modelChoices(inner),
+                                            default = type(default) == "string" and default or nil,
+                                            label   = type(inner.model.label) == "string" and inner.model.label or nil,
+                                        }
+                                    end
+
+                                    innerGroup(inner.field.key, listLabel, inner.main, inner.field, (mainPoints(inner, list)), false, pick)
                                 end
 
                                 for number, item in ipairs(list) do
@@ -1111,7 +1189,10 @@ local function newInner(src, inner, rows, point, place, raised)
         end
     end
 
-    writeKey(row, inner.main.key, point)
+    writeKey(row, inner.main.key, placeOf(point))
+
+    -- A point_model list: the new row is the model the page placed (a Ctrl+Z keeps the row's own).
+    if not back and allowedModel(inner, point.model) then writeKey(row, inner.model.key, point.model) end
 
     return row
 end
@@ -1157,9 +1238,13 @@ local function innerSave(src, resource, path, rowIndex, outer, copy, items, colu
 
             if #points == 0 and target.nullable ~= true then return false, "required" end
 
-            writeKey(changed, target.key, points[1])
+            writeKey(changed, target.key, placeOf(points[1]))
         else
-            writeKey(changed, target.key, points)
+            local places = {}
+
+            for index, point in ipairs(points) do places[index] = placeOf(point) end
+
+            writeKey(changed, target.key, places)
         end
 
         local fresh = {}
@@ -1223,10 +1308,14 @@ local function innerSave(src, resource, path, rowIndex, outer, copy, items, colu
     for index, item in ipairs(list) do
         if gone[index] then
             bury[#bury + 1] = { place = place, point = pointOf(readKey(item, inner.main.key))[1], row = plainOf(item) }
-        elseif moved[index] and not samePoint(moved[index], pointOf(readKey(item, inner.main.key))[1]) then
+        elseif moved[index] and not samePoint(moved[index], rowPoint(inner, item)) then
             local changed = shallow(item)
 
-            writeKey(changed, inner.main.key, moved[index])
+            writeKey(changed, inner.main.key, placeOf(moved[index]))
+
+            -- A point_model list: the point's model went with it (picked on the page).
+            if allowedModel(inner, moved[index].model) then writeKey(changed, inner.model.key, moved[index].model) end
+
             out[#out + 1] = changed
         else
             out[#out + 1] = item
@@ -1423,7 +1512,7 @@ GGCallback.register("gg_lib:worldeditor:save", function(src, data)
             copy[column] = points
         else
             -- A list inside the row (MARK: Lists inside rows), or nothing the editor shows.
-            local ok, result, words = innerSave(src, resource, path, row, rows[row], copy, entry.item, column, points)
+            local ok, result, words = innerSave(src, resource, path, row, rows[row], copy, entry.item, column, pointsOf(data.points, true))
 
             if not ok then return false, result, words end
 

@@ -1352,6 +1352,8 @@
     "editor_frame": "Fokus",
     "editor_ground": "Boden",
     "editor_heading": "Richtung",
+    "editor_model": "Modell",
+    "editor_model_find": "Modell suchen",
     "editor_key_frame": "Fokus",
     "editor_key_next": "Nächster",
     "editor_key_pan": "Schwenken",

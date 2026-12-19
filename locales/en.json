@@ -1352,6 +1352,8 @@
     "editor_frame": "Frame",
     "editor_ground": "Ground",
     "editor_heading": "Heading",
+    "editor_model": "Model",
+    "editor_model_find": "Find a model",
     "editor_key_frame": "Frame",
     "editor_key_next": "Next",
     "editor_key_pan": "Pan",

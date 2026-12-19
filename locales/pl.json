@@ -1352,6 +1352,8 @@
     "editor_frame": "Wyśrodkuj",
     "editor_ground": "Na ziemię",
     "editor_heading": "Kierunek",
+    "editor_model": "Model",
+    "editor_model_find": "Szukaj modelu",
     "editor_key_frame": "Wyśrodkuj",
     "editor_key_next": "Dalej",
     "editor_key_pan": "Przesuwanie",

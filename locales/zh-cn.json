@@ -1352,6 +1352,8 @@
     "editor_frame": "聚焦",
     "editor_ground": "贴地",
     "editor_heading": "朝向",
+    "editor_model": "模型",
+    "editor_model_find": "搜索模型",
     "editor_key_frame": "聚焦",
     "editor_key_next": "下一个",
     "editor_key_pan": "平移",

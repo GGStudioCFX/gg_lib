@@ -1352,6 +1352,8 @@
     "editor_frame": "フレーム",
     "editor_ground": "接地",
     "editor_heading": "向き",
+    "editor_model": "モデル",
+    "editor_model_find": "モデルを検索",
     "editor_key_frame": "フレーム",
     "editor_key_next": "次へ",
     "editor_key_pan": "パン",

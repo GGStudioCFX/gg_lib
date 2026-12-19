@@ -1352,6 +1352,8 @@
     "editor_frame": "Enquadrar",
     "editor_ground": "No chão",
     "editor_heading": "Direção",
+    "editor_model": "Modelo",
+    "editor_model_find": "Buscar modelo",
     "editor_key_frame": "Enquadrar",
     "editor_key_next": "Próximo",
     "editor_key_pan": "Deslocar",

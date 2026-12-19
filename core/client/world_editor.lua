@@ -121,7 +121,7 @@ local function clamp(value, low, high)
 end
 
 local function copyPoint(point)
-    return { x = point.x, y = point.y, z = point.z, heading = point.heading or 0.0, area = point.area, region = point.region }
+    return { x = point.x, y = point.y, z = point.z, heading = point.heading or 0.0, area = point.area, region = point.region, model = point.model }
 end
 
 local function copyPoints(list)
@@ -250,6 +250,9 @@ local function panelState()
             area = point.area, region = point.region, single = group.single == true, heading_on = group.heading,
             held = editable(group), label = nameOf(group), count = #group.points, face = group.face,
             model = group.model, tone = group.byRegion and REGION_COLOURS[point.region or ""] or group.toneHex,
+            models = type(group.models) == "table" and #group.models > 0 and group.models or nil,
+            point_model = type(group.models) == "table" and (point.model or group.model_default) or nil,
+            model_label = group.model_label,
             conflict = S.conflicts[group.key] and S.conflicts[group.key][S.sel.index] == true or false,
             conflict_with = S.conflictWith and S.conflictWith[group.key] and S.conflictWith[group.key][S.sel.index] or nil,
             removable = not group.single or group.nullable == true,
@@ -947,10 +950,8 @@ end
 
 local kinds = {}
 
--- What a list's points stand for: a ped's stand spot (no model, or a ped), a vehicle, or a prop.
-local function kindOf(group)
-    local model = group.model
-
+-- What a model stands for: a ped's stand spot (no model, or a ped), a vehicle, or a prop.
+local function kindOfModel(model)
     if not model then return "ped" end
 
     if kinds[model] then return kinds[model] end
@@ -967,6 +968,34 @@ local function kindOf(group)
     kinds[model] = kind
 
     return kind
+end
+
+-- What a list's points stand for.
+local function kindOf(group)
+    return kindOfModel(group.model)
+end
+
+-- A point_model list (core/server/world_editor.lua, MARK: Lists inside rows; Sag 12-19 on Garbage's stops: "prop
+-- type"): each point is its own model, a bag, a bin or a dumpster. A new point takes the picked point's model in that
+-- list, else the one last picked there, else the list's own default.
+local function pointModel(group, point)
+    if not group or type(group.models) ~= "table" then return nil end
+
+    if point and point.model then return point.model end
+
+    local picked = S and S.sel and S.sel.key == group.key and group.points[S.sel.index]
+
+    if picked and picked.model then return picked.model end
+
+    return (S and S.lastModel and S.lastModel[group.key]) or group.model_default
+end
+
+local function allowedModel(group, model)
+    for _, option in ipairs(type(group.models) == "table" and group.models or {}) do
+        if option.value == model then return true end
+    end
+
+    return false
 end
 
 local function loadModel(hash)
@@ -1151,11 +1180,12 @@ local function sceneGhostFor(scene)
     return nil
 end
 
-local function ghostFor(group)
+local function ghostFor(group, point)
     if type(group.preview) == "table" then return sceneGhostFor(group.preview) end
 
-    local kind = kindOf(group)
-    local model = group.model or GHOST_PED
+    local own = pointModel(group, point)
+    local kind = own and kindOfModel(own) or kindOf(group)
+    local model = own or group.model or GHOST_PED
 
     if kind == "ped" and not IsModelAPed(GetHashKey(model)) then model = GHOST_PED end
 
@@ -1302,7 +1332,7 @@ end
 local function showGhost(group, point, bad)
     S.candidate = (group and point) and { group = group, point = point, bad = bad } or nil
 
-    local ghost = group and ghostFor(group)
+    local ghost = group and ghostFor(group, point)
 
     if not ghost then
         hideGhost(S.ghost)
@@ -1627,10 +1657,13 @@ end
 --------------------------------------------------
 
 -- A point on the ground under the cursor, as the list keeps it (a stand spot a metre up).
-local function pointAt(group, aim, heading, offset)
+local function pointAt(group, aim, heading, offset, model)
     local lift = offset or (kindOf(group) == "ped" and PED_ROOT or 0.0)
 
-    return { x = aim.x, y = aim.y, z = aim.z + lift, heading = group.heading and (heading or 0.0) % 360 or 0.0 }
+    return {
+        x = aim.x, y = aim.y, z = aim.z + lift, heading = group.heading and (heading or 0.0) % 360 or 0.0,
+        model = model or pointModel(group, nil),
+    }
 end
 
 -- Select, Move and Rotate: a click picks a pin (or lets go on empty ground); a held click on the picked pin drags it
@@ -1656,7 +1689,7 @@ local function pickAndDrag(free)
                 end
 
                 if drag.moving then
-                    local moved = pointAt(group, S.aim, group.points[drag.index].heading, drag.offset)
+                    local moved = pointAt(group, S.aim, group.points[drag.index].heading, drag.offset, group.points[drag.index].model)
 
                     drag.point = moved
                     drag.bad = tooClose(group, moved, drag.index)
@@ -1877,6 +1910,27 @@ end
 -- A typed X, Y, Z or heading in the properties.
 local function setField(field, value)
     local point, group = selectedPoint()
+
+    -- A point_model list's model, picked on the page: that point becomes it, and the next one added there too.
+    if field == "model" then
+        if not point or type(value) ~= "string" or not allowedModel(group, value) or point.model == value then return end
+
+        if not editable(group) then
+            hold(group)
+            return
+        end
+
+        local before = copyPoints(group.points)
+        local points = copyPoints(group.points)
+
+        points[S.sel.index].model = value
+        S.lastModel = S.lastModel or {}
+        S.lastModel[group.key] = value
+
+        save(group, points, before)
+
+        return
+    end
 
     value = tonumber(value)
 

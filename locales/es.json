@@ -1352,6 +1352,8 @@
     "editor_frame": "Enfocar",
     "editor_ground": "Al suelo",
     "editor_heading": "Rumbo",
+    "editor_model": "Modelo",
+    "editor_model_find": "Buscar modelo",
     "editor_key_frame": "Enfocar",
     "editor_key_next": "Siguiente",
     "editor_key_pan": "Desplazar",

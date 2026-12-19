@@ -103,6 +103,20 @@ settings.define("settings.routes.list", settings.shape.rows({
 
 A point is numbered by its place in the list (#3 is the third inner row with a position).
 
+### Each point its own model (`point_model`)
+
+An inner list can name one of its enum columns as each inner row's model (12-19, Sag on Garbage's stops: a stop is a bag,
+a bin or a dumpster): `point_model = "prop"` on the inner list. Then:
+
+- each point's ghost is its own model (the picked point, and the one being added), not the list's one `preview_object`;
+- the picked point has a picker on the page, named by the column's label ("Trash"), with the column's options and a
+  filter for long lists; picking saves that row's column, and Ctrl+Z takes it back;
+- Add takes the picked point's model in that list (else the one last picked there, else `item_default`'s), and Ctrl+D
+  copies it, so a run of dumpsters is one pick and a few clicks;
+- a save writes only models the column allows (`allow_unlisted` lets any model name through).
+
+The column must be an enum whose values are model names. Without `point_model` nothing changes.
+
 ## Camera (Roblox Studio's)
 
 | Input | Does |

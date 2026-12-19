@@ -1352,6 +1352,8 @@
     "editor_frame": "Cadrer",
     "editor_ground": "Au sol",
     "editor_heading": "Cap",
+    "editor_model": "Modèle",
+    "editor_model_find": "Chercher un modèle",
     "editor_key_frame": "Cadrer",
     "editor_key_next": "Suivant",
     "editor_key_pan": "Glisser",
