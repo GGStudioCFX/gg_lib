@@ -77,7 +77,7 @@ end
 -- The page has no language until Script Studio opens, so the panel's own words go with it, in the server's language
 -- (English under it).
 local WORDS = {
-    "panel_tag_bus", "panel_tag_garbage", "panel_tag_tow", "panel_hold_move", "panel_move_title", "panel_move_help",
+    "panel_hold_move", "panel_move_title", "panel_move_help",
     "panel_payout", "panel_experience", "panel_level_reached", "util_level", "util_cancel",
     "position_left", "position_right", "position_reset", "position_save",
     -- The short marks of the server's language (491K, 1,25 Mio., 49.1万), the jobs tablet's own.

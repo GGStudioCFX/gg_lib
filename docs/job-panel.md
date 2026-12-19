@@ -19,11 +19,11 @@ with `gg.panel.editPosition()`.
 
 ## Hidden
 
-Folded away, the panel is a tag: the key in a white chip and the job's name with its role ("Bus Route",
-"Garbage Route", "Tow Truck", "Gruppe 6", "Taxi"). A job names its own with `job.tag`:
+Folded away, the panel is its key alone: a small cap with the key's letter in white on a faint dark glass,
+readable on a bright sky. A job that wants words beside it gives `job.tag` (none by default):
 
 ```lua
-gg.panel.show({ job = { mark = "bus", label = "Bus", tag = "Bus Route" }, toggleBind = "panel", ... })
+gg.panel.show({ job = { mark = "bus", label = "Bus", tag = "Route 4" }, toggleBind = "panel", ... })
 ```
 
 A payout while it is folded shows as one quiet line under the tag (`+$185 +40 XP`) for a moment, not the
