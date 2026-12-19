@@ -19,14 +19,14 @@ with `gg.panel.editPosition()`.
 
 ## Hidden
 
-Folded away, the panel is its key alone: a small cap with the key's letter in white on a faint dark glass,
-readable on a bright sky. A job that wants words beside it gives `job.tag` (none by default):
+Folded away, the panel is a small chip: its key in the job's accent and the job's icon (or drawn mark) beside it, on
+a dark chip with an accent rim, no job name. A job that wants words after the icon gives `job.tag` (none by default):
 
 ```lua
 gg.panel.show({ job = { mark = "bus", label = "Bus", tag = "Route 4" }, toggleBind = "panel", ... })
 ```
 
-A payout while it is folded shows as one quiet line under the tag (`+$185 +40 XP`) for a moment, not the
+A payout while it is folded shows as one quiet line under the chip (`+$185 +40 XP`) for a moment, not the
 whole card.
 
 ## Docking beside it
