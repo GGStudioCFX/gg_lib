@@ -57,6 +57,63 @@ gg.blip.createFadingBlip = function(data, duration)
     return id
 end
 
+-- MARK: Vehicle blips
+-- A job vehicle's blip goes from the minimap and the big map while the player sits in that vehicle, and comes back when
+-- they get out (Sag 12-19: "if you're inside the vehicle, I don't think we'll show it on the on your radar as well").
+-- One gg.cache.on("vehicle") listener for all of this script's vehicle blips (gg.cache's one watcher, 200 ms), only
+-- while one exists.
+local vehicleBlips = {}   -- blip handle -> { vehicle = entity, display = its display when shown }
+local vehicleWatch = nil
+
+local function forgetVehicleBlip(handle)
+    if not vehicleBlips[handle] then return end
+
+    vehicleBlips[handle] = nil
+
+    if vehicleWatch and not next(vehicleBlips) then
+        vehicleWatch:remove()
+        vehicleWatch = nil
+    end
+end
+
+local function showVehicleBlip(handle, entry, inside)
+    if not DoesBlipExist(handle) then return end
+
+    SetBlipDisplay(handle, inside and 0 or entry.display)
+end
+
+local function sitIn(vehicle)
+    for handle, entry in pairs(vehicleBlips) do
+        -- A blip removed some other way (RemoveBlip, its vehicle gone) is let go here.
+        if DoesBlipExist(handle) then
+            showVehicleBlip(handle, entry, vehicle ~= false and vehicle ~= nil and vehicle == entry.vehicle)
+        else
+            forgetVehicleBlip(handle)
+        end
+    end
+end
+
+local function watchVehicles()
+    if vehicleWatch or not next(vehicleBlips) then return end
+
+    vehicleWatch = gg.cache.on("vehicle", function(vehicle)
+        sitIn(vehicle)
+    end)
+end
+
+-- A blip a script made itself on a vehicle (AddBlipForEntity) gets the same: hidden while the player sits in it.
+-- display: its SetBlipDisplay when shown (default 2, the game's own for an entity blip).
+gg.blip.hideInside = function(handle, vehicle, display)
+    if not handle or not DoesBlipExist(handle) or not vehicle then return false end
+
+    vehicleBlips[handle] = { vehicle = vehicle, display = tonumber(display) or 2 }
+
+    showVehicleBlip(handle, vehicleBlips[handle], gg.cache.vehicle == vehicle)
+    watchVehicles()
+
+    return true
+end
+
 gg.blip.createVehicleBlip = function(veh, data)
     local id = data.id
     activeBlips[id] = gg.cleanup.track(AddBlipForEntity(veh), "blip")
@@ -68,6 +125,15 @@ gg.blip.createVehicleBlip = function(veh, data)
     BeginTextCommandSetBlipName('STRING')
     AddTextComponentString(tostring(data.name))
     EndTextCommandSetBlipName(activeBlips[id])
+
+    -- data.inside = true keeps it on the map with the player in the seat.
+    if data.inside ~= true then
+        vehicleBlips[activeBlips[id]] = { vehicle = veh, display = data.display or 6 }
+
+        showVehicleBlip(activeBlips[id], vehicleBlips[activeBlips[id]], gg.cache.vehicle == veh)
+        watchVehicles()
+    end
+
     return id
 end
 
@@ -75,6 +141,7 @@ gg.blip.deleteBlip = function(id)
         if activeBlips[id] then
             gg.cleanup.forget(activeBlips[id], "blip")
             gg.blip.forgetJob(activeBlips[id])
+            forgetVehicleBlip(activeBlips[id])
 
             RemoveBlip(activeBlips[id])
             activeBlips[id] = nil
