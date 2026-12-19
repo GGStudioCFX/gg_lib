@@ -100,7 +100,8 @@ local function prepare()
             `value` BIGINT NOT NULL DEFAULT 0,
             `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (`job`, `week`, `identifier`) USING BTREE,
-            KEY `idx_board` (`job`, `week`, `value`)
+            KEY `idx_board` (`job`, `week`, `value`),
+            KEY `idx_identifier` (`identifier`)
         ) COLLATE='utf8mb4_general_ci' ENGINE=InnoDB;
         ]=])
 
@@ -157,6 +158,19 @@ local function prepare()
 
         return false
     end
+
+    -- One player's competitions over every job (the profile's Competitions, 12-19) read by the player: the index added
+    -- to tables made before it. Its own try: two jobs starting together may both add it, and the loser's error is
+    -- harmless.
+    pcall(function()
+        local has = MySQL.scalar.await(
+            "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gg_studio_job_compete' AND INDEX_NAME = 'idx_identifier'"
+        )
+
+        if (tonumber(has) or 0) == 0 then
+            MySQL.query.await("ALTER TABLE gg_studio_job_compete ADD KEY idx_identifier (identifier)")
+        end
+    end)
 
     ready = true
 

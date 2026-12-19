@@ -132,11 +132,12 @@ end
 -- gg_gopostal core/nui/server/overview.lua (gopostal-update 7ff7b37) for the jobs kit's Profile page.
 --
 -- gg.jobprofile.overview(identifier, opts) answers:
---   totals  { level, xp, earned (own profile only, else false), jobs, badges, badge_total }
+--   totals  { level, xp, earned (own profile only, else false), jobs, badges, badge_total, competitions }
 --   jobs    { { job, label, icon, level, max_level, xp, xp_from, xp_to, headline, earned, badges, badge_total, current } }
 --   badges  { count, total, top = { { job, job_label, id, icon, label, tier, tiers, value, next, progress } } }
 --   detail  { job, label, icon, level, max_level, xp, xp_from, xp_to, badges, badge_total, stats = { { key, label,
---           value, icon, money } } } of the job picked, or false
+--           value, icon, money, format } } } of the job picked, or false (format: how the tablet writes the value, e.g.
+--           'distance' for metres shown as m / km; a job's own string, passed as given)
 --   picked  the job picked, or false
 --   banner  { id, tier, tier_id, next, level, tiers = { { id, level } } }
 -- opts (all optional):
@@ -167,6 +168,13 @@ local MONEY_ICONS = { ["fa-money-bill-wave"] = true, ["fa-coins"] = true, ["fa-d
 
 local function int(value)
     return math.max(0, math.floor(tonumber(value) or 0))
+end
+
+-- How the tablet writes a stat's value (Taxi's distance: format = 'distance', metres shown as m / km), as the job gave it.
+local function formatOf(stat)
+    local format = type(stat) == "table" and stat.format
+
+    return type(format) == "string" and format ~= "" and format or nil
 end
 
 local function isMoney(stat)
@@ -258,7 +266,7 @@ local function rowOf(job, data, current)
 
     for _, stat in ipairs(type(data.stats) == "table" and data.stats or {}) do
         if type(stat) == "table" then
-            stats[#stats + 1] = { key = stat.key, label = tostring(stat.label or ""), value = int(stat.value), icon = stat.icon, money = isMoney(stat) }
+            stats[#stats + 1] = { key = stat.key, label = tostring(stat.label or ""), value = int(stat.value), icon = stat.icon, money = isMoney(stat), format = formatOf(stat) }
         end
     end
 
@@ -268,7 +276,7 @@ local function rowOf(job, data, current)
         if stat.money then
             earned = (earned or 0) + stat.value
         elseif not headline then
-            headline = { label = stat.label, value = stat.value, icon = stat.icon }
+            headline = { label = stat.label, value = stat.value, icon = stat.icon, format = stat.format }
         end
     end
 
@@ -326,7 +334,7 @@ local function engineStats(job, directory, summary)
         local def = type(listing.counters) == "table" and listing.counters[counter]
 
         if type(def) == "table" and def.label then
-            stats[#stats + 1] = { key = counter, label = tostring(def.label), value = int(value), icon = def.icon, money = def.money == true }
+            stats[#stats + 1] = { key = counter, label = tostring(def.label), value = int(value), icon = def.icon, money = def.money == true, format = formatOf(def) }
         end
     end
 
@@ -347,6 +355,19 @@ end
 
 local function share(entry)
     return (int(entry.tier) / math.max(1, int(entry.tiers))) * 100 + int(entry.tier)
+end
+
+-- Every competition the player took part in, over every job (the profile header's Competitions, Sag 12-19: "it'll
+-- obviously add up for every job"): one row of gg_studio_job_compete is one job's week or month, so each counts once,
+-- the current one too. Nil when the table cannot be read (no job engine has made it yet).
+local function competitions(identifier)
+    local ok, count = pcall(function()
+        return MySQL.scalar.await("SELECT COUNT(*) FROM gg_studio_job_compete WHERE identifier = ? AND value > 0", { identifier })
+    end)
+
+    if not ok or count == nil then return nil end
+
+    return int(count)
 end
 
 local function engine()
@@ -379,6 +400,14 @@ function gg.jobprofile.overview(identifier, opts)
         end
     end
     local totals = { level = 0, xp = 0, earned = me and 0 or false, jobs = 0, badges = 0, badge_total = 0 }
+
+    -- A job that counts its own (opts.competitions) keeps its number; one that sets totals.competitions on the answer
+    -- after this call does too.
+    if tonumber(opts.competitions) then
+        totals.competitions = int(opts.competitions)
+    else
+        totals.competitions = competitions(identifier)
+    end
 
     for job, row in pairs(rows) do
         list[#list + 1] = row
@@ -437,6 +466,17 @@ function gg.jobprofile.overview(identifier, opts)
 
         if #stats == 0 then
             for index, stat in ipairs(row.stats) do stats[index] = stat end
+        else
+            -- An engine counter takes the format the job's own row gives the same key.
+            local formats = {}
+
+            for _, stat in ipairs(row.stats) do
+                if stat.key ~= nil and stat.format then formats[stat.key] = stat.format end
+            end
+
+            for _, stat in ipairs(stats) do
+                if not stat.format and stat.key ~= nil then stat.format = formats[stat.key] end
+            end
         end
 
         for _, stat in ipairs(call(opts.extra, identifier, pick) or {}) do
@@ -448,7 +488,7 @@ function gg.jobprofile.overview(identifier, opts)
         for _, stat in ipairs(stats) do
             local money = isMoney(stat)
 
-            if me or not money then shown[#shown + 1] = { key = stat.key, label = stat.label, value = int(stat.value), icon = stat.icon, money = money } end
+            if me or not money then shown[#shown + 1] = { key = stat.key, label = stat.label, value = int(stat.value), icon = stat.icon, money = money, format = formatOf(stat) } end
         end
 
         detail = {
