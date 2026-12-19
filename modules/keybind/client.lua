@@ -86,6 +86,8 @@ local function sweep()
     end)
 end
 
+local pressing = nil   -- the bind whose pressed is running right now
+
 function gg.keybind.register(data)
     if type(data) ~= "table" or type(data.id) ~= "string" or data.id == "" then return nil end
 
@@ -103,7 +105,12 @@ function gg.keybind.register(data)
 
         if bind then bind.down = true end
 
+        -- Who is being pressed, while its own pressed runs (gg.keybind.pressing).
+        pressing = data.id
+
         if data.pressed then pcall(data.pressed) end
+
+        pressing = nil
     end, false)
 
     RegisterCommand("-" .. name, function()
@@ -169,6 +176,12 @@ function gg.keybind.label(id)
     local bind = binds[id]
 
     return bind and bind.label or ""
+end
+
+-- The bind whose key is being pressed, read from inside its own pressed (a shared function learns which key
+-- called it); nil anywhere else.
+function gg.keybind.pressing()
+    return pressing
 end
 
 -- Whether the player is holding the key right now (pressed and not yet let go).

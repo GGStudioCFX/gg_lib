@@ -10,6 +10,7 @@ local reopen = false -- asleep: open the panel again on waking (it was open, or 
 local HOLD_MS   = 600
 local HOLD_TICK = 50
 local holding   = false
+local learned   = nil   -- a panel given only its key's name (toggleKey): the bind learned from the first press
 
 local function resolve(payload)
     local out = {}
@@ -35,6 +36,8 @@ local function resolve(payload)
         out.toggleKey = gg.keybind.current(payload.toggleBind)
         out.toggleBind = nil
         -- Its hint says the key also moves the panel when held.
+        out.canMove = true
+    elseif learned then
         out.canMove = true
     end
 
@@ -91,7 +94,7 @@ end
 -- A flip from the panel's own key: held on, it was a hold, not a tap. The panel goes back as it was and the editor
 -- opens. Light: a check every 50 ms, only for the 600 ms after a press.
 local function watchHold(before)
-    local bind = shown and shown.toggleBind
+    local bind = shown and (shown.toggleBind or learned)
 
     if holding or not bind or not gg.keybind.isDown or not gg.keybind.isDown(bind) then return end
 
@@ -132,6 +135,18 @@ function gg.panel.toggle(open)
 
     if open == nil then
         local before = exports.gg_lib:ggPanelIsOpen() == true
+
+        -- A panel shown with toggleKey (no bind) learns its key from the press that flips it, so holding works there
+        -- too and its hint says so from then on.
+        if shown and not shown.toggleBind and gg.keybind.pressing then
+            local id = gg.keybind.pressing()
+
+            if id and id ~= learned then
+                learned = id
+
+                push()
+            end
+        end
 
         watchHold(before)
     end
