@@ -31,6 +31,8 @@ files {
     'web/dist/**/*',
     -- The music library (core/server/music.lua): the songs, their list and covers, played by the page.
     'media/music/*',
+    -- gg.markers (core/client/markers.lua): the dot, the circle -> pin frames, the icons, the arrow and the letters.
+    'media/markers/*',
 }
 
 shared_scripts {

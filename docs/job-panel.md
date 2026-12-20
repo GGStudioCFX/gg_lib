@@ -76,6 +76,9 @@ local blip = AddBlipForEntity(vehicle)
 if gg.blip.hideInside then gg.blip.hideInside(blip, vehicle) end
 ```
 
+In the world, the same vehicle gets a marker that hides while they drive it and goes to the screen edge when
+they press Find: [Markers, the work vehicle](markers.md#the-work-vehicle).
+
 ## The uniform
 
 `gg.player.changeOutfit(clothing, { done = function(on) end })` changes the uniform piece by piece: on
