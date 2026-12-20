@@ -271,26 +271,63 @@ local ARROW_CW = 1.0               -- DrawSprite turns clockwise for a positive 
 local ORIGIN_CAP = 28              -- draw origins a frame (the game takes about 32): past it a marker skips a frame
 
 local FRAMES  = 10                 -- morph frames: 0 the circle ... 9 the pin
-local FACES   = { 'car', 'van', 'dumpster', 'box', 'money', 'wrench', 'spot' }
+-- The icons in the circle (media/markers/i_<face>.png, tools/make-marker-icons.mjs): the lab's seven and, for the jobs'
+-- vehicles and stops (12-19), truck (a pickup or service truck), tow (a flatbed), taxi, bus, garbage, pickup, dropoff,
+-- person (a rider) and keycard.
+local FACES   = { 'car', 'van', 'truck', 'tow', 'taxi', 'bus', 'garbage', 'dumpster', 'box', 'money', 'wrench',
+                  'pickup', 'dropoff', 'person', 'keycard', 'spot' }
 local FILL, LINE, ICON = {}, {}, {}
 
 for k = 0, FRAMES - 1 do FILL[k], LINE[k] = 'f' .. k, 'l' .. k end
 for _, face in ipairs(FACES) do ICON[face] = 'i_' .. face end
 
--- Font Awesome names to the faces drawn in the circle; anything else is the spot.
+-- A face's own name, or a common Font Awesome name for it (jobs pass 'fa-truck-pickup', 'fa-solid fa-taxi', 'bus'...).
+-- Anything else draws the spot.
 local FACE_OF = {
-    car = 'car', ['car-side'] = 'car', ['car-rear'] = 'car', ['car-burst'] = 'car', taxi = 'car',
-    truck = 'van', van = 'van', ['van-shuttle'] = 'van', ['truck-pickup'] = 'van', ['truck-front'] = 'van', bus = 'van',
-    dumpster = 'dumpster', trash = 'dumpster', ['trash-can'] = 'dumpster', recycle = 'dumpster',
-    box = 'box', boxes = 'box', ['box-open'] = 'box', parcel = 'box', package = 'box',
-    ['money-bill'] = 'money', ['money-bills'] = 'money', ['sack-dollar'] = 'money', vault = 'money', ['credit-card'] = 'money',
-    wrench = 'wrench', screwdriver = 'wrench', toolbox = 'wrench',
+    car = 'car', ['car-side'] = 'car', ['car-rear'] = 'car', ['car-burst'] = 'car', ['car-on'] = 'car', sedan = 'car',
+    van = 'van', ['van-shuttle'] = 'van', ['shuttle-van'] = 'van', ['truck-front'] = 'van', ['truck-moving'] = 'van',
+    ['truck-fast'] = 'van', ['box-truck'] = 'van',
+    truck = 'truck', ['pickup-truck'] = 'truck', ['truck-pickup'] = 'truck', ['truck-field'] = 'truck', ['truck-monster'] = 'truck',
+    service = 'truck', ['service-truck'] = 'truck', utility = 'truck',
+    tow = 'tow', ['tow-truck'] = 'tow', ['truck-tow'] = 'tow', flatbed = 'tow', ['truck-flatbed'] = 'tow', wrecker = 'tow',
+    ['truck-ramp-box'] = 'tow', trailer = 'tow',
+    taxi = 'taxi', cab = 'taxi', ['car-taxi-front'] = 'taxi',
+    bus = 'bus', ['bus-simple'] = 'bus', ['bus-alt'] = 'bus', ['bus-front'] = 'bus', coach = 'bus',
+    garbage = 'garbage', ['garbage-truck'] = 'garbage', ['truck-garbage'] = 'garbage', refuse = 'garbage',
+    dumpster = 'dumpster', ['dumpster-fire'] = 'dumpster', trash = 'dumpster', ['trash-can'] = 'dumpster', recycle = 'dumpster',
+    box = 'box', boxes = 'box', ['box-open'] = 'box', ['boxes-stacked'] = 'box', parcel = 'box', package = 'box',
+    money = 'money', ['money-bill'] = 'money', ['money-bills'] = 'money', ['money-bill-wave'] = 'money', ['sack-dollar'] = 'money',
+    vault = 'money', ['credit-card'] = 'money',
+    wrench = 'wrench', screwdriver = 'wrench', ['screwdriver-wrench'] = 'wrench', toolbox = 'wrench',
+    pickup = 'pickup', ['pick-up'] = 'pickup', collect = 'pickup', ['arrow-up-from-bracket'] = 'pickup', upload = 'pickup',
+    ['person-arrow-up-from-line'] = 'pickup', ['hand-holding'] = 'pickup',
+    dropoff = 'dropoff', ['drop-off'] = 'dropoff', deliver = 'dropoff', download = 'dropoff', ['arrow-down-to-bracket'] = 'dropoff',
+    ['person-arrow-down-to-line'] = 'dropoff', ['flag-checkered'] = 'dropoff',
+    person = 'person', rider = 'person', passenger = 'person', customer = 'person', user = 'person', ['user-large'] = 'person',
+    ['person-walking'] = 'person', ['person-walking-luggage'] = 'person', ['street-view'] = 'person',
+    keycard = 'keycard', ['key-card'] = 'keycard', ['id-badge'] = 'keycard', ['id-card'] = 'keycard', ['id-card-clip'] = 'keycard',
+    ['address-card'] = 'keycard', key = 'keycard', badge = 'keycard',
+    spot = 'spot', ['location-dot'] = 'spot', ['location-pin'] = 'spot', ['map-pin'] = 'spot',
 }
 
-local function faceOf(icon)
-    local name = tostring(icon or ''):gsub('^fa%-solid%s+', ''):gsub('^fa%-', '')
+-- Where a Font Awesome name means another face than the same short name: fa-truck is a box truck (the van).
+local FA_FACE = { truck = 'van' }
 
-    return FACE_OF[name] or 'spot'
+-- Font Awesome's style words, never an icon.
+local STYLE = { fa = true, fas = true, far = true, fab = true, fal = true, fad = true, ['fa-solid'] = true, ['fa-regular'] = true,
+    ['fa-light'] = true, ['fa-thin'] = true, ['fa-duotone'] = true, ['fa-sharp'] = true, ['fa-brands'] = true }
+
+local function faceOf(icon)
+    for word in tostring(icon or ''):lower():gmatch('%S+') do
+        if not STYLE[word] then
+            local fa = word:find('^fa%-') ~= nil
+            local name = word:gsub('^fa%-', ''):gsub('_', '-')
+
+            return (fa and FA_FACE[name]) or FACE_OF[name] or 'spot'
+        end
+    end
+
+    return 'spot'
 end
 
 local made, font = false, nil
@@ -947,7 +984,7 @@ end)
 -- for the offline test only (tools/markers.test.lua sets GGMarkersTest before it loads this file)
 if GGMarkersTest then GGMarkersTest.internal = {
     markers = markers, owners = owners, cam = cam, corr = corr, forceLook = forceLook, edgeSpot = edgeSpot,
-    origins = function() return frameOrigins end, originCap = ORIGIN_CAP,
+    origins = function() return frameOrigins end, originCap = ORIGIN_CAP, faceOf = faceOf, faces = FACES,
     morph = { frames = FRAMES, inS = MORPH_IN, outS = MORPH_OUT, head = HEAD, radius = RADIUS, pin = PIN_SIZE, edge = EDGE },
     isRunning = function() return running end,
 } end

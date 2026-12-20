@@ -81,7 +81,7 @@ Ids are scoped to the script that placed them, and a script's markers go when it
 | `entity` or `coords` | What it marks: an entity handle, or a point (`vector3`, marked at the spot itself) |
 | `priority` | `low`, `mid` or `high` |
 | `label` | The words shown while it is looked at |
-| `icon` | Font Awesome name: car, van, dumpster, box, money, wrench; anything else draws a spot |
+| `icon` | One of the [icons](#icons) below, by its name or a Font Awesome name; anything else draws a spot |
 | `accent` | `#rrggbb` or `rgb(r, g, b)`; default this script's `accent` setting |
 | `range` | Metres it shows within (25) |
 | `hideInside` | An entity marker hides while the player sits in that vehicle |
@@ -95,6 +95,33 @@ Ids are scoped to the script that placed them, and a script's markers go when it
 | `distance` | Show the distance (on `high`) |
 | `units` | `m`, `ft` or `yd` |
 | `accent` | The colour for markers given none |
+
+## Icons
+
+The icon in the circle and the pin. Give its name, or the Font Awesome name a job already uses
+(`fa-truck-pickup`, `fa-solid fa-taxi`, `fas fa-bus` all work).
+
+| Name | Draws | Font Awesome names that find it |
+| --- | --- | --- |
+| `car` | a car | `fa-car`, `fa-car-side`, `fa-car-rear`, `fa-car-on` |
+| `van` | a box van | `fa-truck`, `fa-van-shuttle`, `fa-truck-moving`, `fa-truck-fast` |
+| `truck` | a pickup or service truck | `fa-truck-pickup`, `fa-truck-field`, `fa-truck-monster` |
+| `tow` | a flatbed with a car on it | `fa-truck-ramp-box`, `fa-trailer` (and `flatbed`, `wrecker`) |
+| `taxi` | a taxi | `fa-taxi` (and `cab`) |
+| `bus` | a bus | `fa-bus`, `fa-bus-simple` |
+| `garbage` | a garbage truck | `garbage-truck` |
+| `dumpster` | a dumpster | `fa-dumpster`, `fa-trash`, `fa-trash-can`, `fa-recycle` |
+| `box` | a parcel | `fa-box`, `fa-box-open`, `fa-boxes-stacked` |
+| `money` | a banknote | `fa-money-bill`, `fa-sack-dollar`, `fa-vault`, `fa-credit-card` |
+| `wrench` | a wrench | `fa-wrench`, `fa-screwdriver-wrench`, `fa-toolbox` |
+| `pickup` | an arrow up out of a tray | `fa-arrow-up-from-bracket`, `fa-person-arrow-up-from-line`, `fa-hand-holding` |
+| `dropoff` | an arrow down into a tray | `fa-download`, `fa-flag-checkered`, `fa-person-arrow-down-to-line` |
+| `person` | a rider | `fa-user`, `fa-person-walking` (and `rider`, `passenger`) |
+| `keycard` | a keycard on its clip | `fa-id-badge`, `fa-id-card`, `fa-key` |
+| `spot` | a map pin (anything else) | `fa-location-dot` |
+
+The icons are solid glyphs in the pin's ink: most from Font Awesome Free (CC BY 4.0), the truck, tow and
+garbage truck our own in its style.
 
 ## How it draws
 

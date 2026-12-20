@@ -17,7 +17,8 @@ local reachedHooked, reachedFns = false, {}
 --   priority          'low' (a dot) | 'mid' (a circle, the pin when looked at; the default) | 'high' (the same,
 --                     and on the screen edge with an arrow and the distance while off screen)
 --   label             the words shown while it is looked at
---   icon              Font Awesome name: car, van, dumpster, box, money, wrench, else a spot
+--   icon              car, van, truck, tow, taxi, bus, garbage, dumpster, box, money, wrench, pickup, dropoff, person,
+--                     keycard (or a Font Awesome name for one: fa-truck-pickup, fa-taxi, fa-bus...); else a spot
 --   accent            '#rrggbb' or 'rgb(r, g, b)' (default: gg.markers.set('accent'))
 --   range             metres it shows within (25)
 --   hideInside        an entity marker hides while the player sits in that vehicle
