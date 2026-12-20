@@ -25,12 +25,13 @@ function gg.money.account(name)
     return NAMES[name:lower()]
 end
 
--- Whole dollars, rounded down (not a number = 0); nil for NaN or infinity, which no comparison catches (a modded game's
--- 0/0 passes both `<= 0` and `> max`; Hunting's security review 2026-12-01).
+-- Whole dollars, rounded down; nil for anything that is not a number (nil, "abc", a table), and for NaN or infinity,
+-- which no comparison catches (a modded game's 0/0 passes both `<= 0` and `> max`; Hunting's security review
+-- 2026-12-01). Never reads a non-number as $0.
 function gg.money.dollars(amount)
-    amount = tonumber(amount) or 0
+    amount = (type(amount) == "number" or type(amount) == "string") and tonumber(amount) or nil
 
-    if amount ~= amount or amount == math.huge or amount == -math.huge then return nil end
+    if type(amount) ~= "number" or amount ~= amount or amount == math.huge or amount == -math.huge then return nil end
 
     return math.floor(amount)
 end

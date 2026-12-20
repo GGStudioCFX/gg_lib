@@ -17,8 +17,32 @@ gg.money = gg.money or {}
 
 local DIRTY_ITEMS = { "black_money", "markedbills" }
 
-local function dollars(amount)
-    return gg.money.dollars(amount)
+-- The amount a take or give was asked for, in whole dollars, or nil and why: never a non-number going through as free
+-- (coordinator 12-19, before any job used it). A finite number >= 0 (or a string of one), rounded down; $0 only when it
+-- really is 0, so 0.5 is refused, not free. nil, "abc", {}, NaN, infinity and anything below 0 are refused.
+local function amountOf(amount)
+    local value = type(amount) == "number" and amount or (type(amount) == "string" and tonumber(amount)) or nil
+
+    if type(value) ~= "number" then return nil, "not a number" end
+    if value ~= value or value == math.huge or value == -math.huge then return nil, "not a finite number" end
+    if value < 0 then return nil, "below 0" end
+
+    local whole = math.floor(value)
+
+    if whole == 0 and value ~= 0 then return nil, "under $1" end
+
+    return whole
+end
+
+-- One console line for a refused amount, naming the script that asked and its reason.
+local function refuse(call, amount, why, reason)
+    local said = ("%s: gg.money.%s refused %s (%s)%s"):format(GetCurrentResourceName and GetCurrentResourceName() or "?", call,
+        type(amount) == "string" and ("%q"):format(amount) or tostring(amount), why,
+        reason ~= nil and (", reason: " .. tostring(reason)) or "")
+
+    if gg.print and gg.print.warn then gg.print.warn(said) else print("[gg.money] " .. said) end
+
+    return false
 end
 
 -- The framework's name for an account (the bridges map black to black_money).
@@ -156,14 +180,20 @@ function gg.money.wallet(source)
     }
 end
 
--- Takes `amount` whole dollars (rounded down) from the account. True when paid (nothing to pay is paid), false with
--- nothing taken when he has too little, the account is not one, or the amount is not a number.
+-- Takes `amount` whole dollars (rounded down) from the account. True when paid ($0 is paid), false with nothing taken
+-- when he has too little or the account is not one; a refused amount (amountOf) is false and one console line.
 function gg.money.take(source, account, amount, reason)
-    account = gg.money.account(account)
-    amount = dollars(amount)
+    local asked = amount
+    local why
 
-    if not account or not amount then return false end
-    if amount <= 0 then return true end
+    amount, why = amountOf(asked)
+
+    if not amount then return refuse("take", asked, why, reason) end
+
+    account = gg.money.account(account)
+
+    if not account then return false end
+    if amount == 0 then return true end
     if gg.money.balance(source, account) < amount then return false end
     if account == "dirty" then return takeDirty(source, amount, reason) end
 
@@ -172,13 +202,19 @@ end
 
 -- Pays `amount` whole dollars (rounded down) into the account: a sale, a reward, or a refund into the account the price
 -- was taken from. True and the account it went into ('cash' when Dirty Money had nowhere to go); false when nothing
--- could be paid.
+-- could be paid; a refused amount (amountOf) is false and one console line.
 function gg.money.give(source, account, amount, reason)
-    account = gg.money.account(account)
-    amount = dollars(amount)
+    local asked = amount
+    local why
 
-    if not account or not amount then return false end
-    if amount <= 0 then return true, account end
+    amount, why = amountOf(asked)
+
+    if not amount then return refuse("give", asked, why, reason) end
+
+    account = gg.money.account(account)
+
+    if not account then return false end
+    if amount == 0 then return true, account end
 
     if account == "dirty" then
         local item = gg.money.dirtyItem()

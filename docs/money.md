@@ -71,10 +71,13 @@ Server only, except `allowed`, `pick`, `account` and `dollars`, which also work 
 | `gg.money.pick(setting, chosen, fallback?)` | The player's pick when the setting allows it, else `nil` |
 | `gg.money.dirtyItem()` | `"black_money"`, `"markedbills"` or `nil`: this server's dirty money item |
 | `gg.money.account(name)` | `"cash"`, `"bank"`, `"dirty"` or `nil` for any of their names |
-| `gg.money.dollars(amount)` | Whole dollars, rounded down; `nil` for NaN or infinity |
+| `gg.money.dollars(amount)` | Whole dollars, rounded down; `nil` for anything not a number, NaN or infinity (never $0) |
 
-Every amount is whole dollars, rounded down, and checked on the server. Nothing to pay (zero or less) is paid and
-moves nothing (a free rental goes through). NaN or infinity is refused; anything else that is not a number counts as 0.
+Every amount is whole dollars, rounded down, and checked on the server. It has to be a number of 0 or more (or a
+string of one, such as `"250"`): `nil`, `"abc"`, a table, NaN, infinity, anything below 0 and anything under $1
+but over 0 (`0.5`) are refused. `take` and `give` then return `false`, move nothing, and print one console line
+naming your script, the call, the amount and the reason you passed. A non-number never goes through as free. Only a
+real 0 is paid without moving anything (a free rental).
 
 ## The owner's setting
 
