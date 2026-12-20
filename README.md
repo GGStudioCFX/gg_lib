@@ -53,6 +53,7 @@ though individual scripts may, so follow each one's own notes.
 | [Bridges](docs/bridges.md) | Forcing a framework, inventory, target or dispatch |
 | [Waypoints](docs/waypoints.md) | The shared world markers every script draws |
 | [Markers](docs/markers.md) | The dot, circle and pin over a job's things: three priorities, words when looked at, the screen edge |
+| [Money](docs/money.md) | Prices in Cash, Bank or Dirty Money: the owner's toggles, the player's pick, dirty money items and refunds |
 | [Placement](docs/placement.md) | Letting a player set a prop down with the placement tool |
 | [Places](docs/places.md) | The shared library of world places: mailboxes, doors, bins, bays, by area |
 | [World Editor](docs/world-editor.md) | Moving a script's world positions in the world, live for every admin |
