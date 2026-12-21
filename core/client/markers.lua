@@ -223,6 +223,19 @@ end
 -- MARK: Behind something (async line of sight)
 --------------------------------------------------
 
+-- How a marker shows behind something: its own `walls` (opt-in, 12-21) or else its script's setting.
+--   'dim'  dimmed to 0.62 (the default: walls on)   'hide'  gone (walls off)
+--   'through'  at full strength, never probed (Sag 12-21, the electrician: "you should see it through everything")
+local function wallsOf(m)
+    local w = m.walls
+
+    if w == nil then w = m.cfg.walls end
+
+    if w == 'through' then return 'through' end
+
+    return w and 'dim' or 'hide'
+end
+
 local function probe(m, now, ped, mine)
     if m.ray then
         local result, hit, _, _, ent = GetShapeTestResult(m.ray)
@@ -525,11 +538,19 @@ local function edgeSpot(m, sx, sy, ox, oy)
 end
 
 -- The fade every tier shares: range (its last 4 m), behind something (dimmed with walls on, gone with walls
--- off; never for a part parked on the edge), and a short fade in when it first shows.
+-- off, full with walls 'through'; never for a part parked on the edge), and a short fade in when it first shows.
+-- A marker given fade = false (opt-in, 12-21) never fades: whole in range, gone past it, no easing in or out.
 local function shownAlpha(m, d, dt, parked)
     local wallT = 1.0
+    local walls = wallsOf(m)
 
-    if m.behind and not parked then wallT = m.cfg.walls and 0.62 or 0.0 end
+    if m.behind and not parked and walls ~= 'through' then wallT = walls == 'dim' and 0.62 or 0.0 end
+
+    if m.fade == false then
+        m.wallA, m.showA = wallT, 1.0
+
+        return d <= m.range and wallT or 0.0
+    end
 
     m.wallA = fadeTo(m.wallA or wallT, wallT, 12.0, dt)
     m.showA = fadeTo(m.showA or 0.0, 1.0, 12.0, dt)
@@ -642,7 +663,8 @@ local function tierPinned(m, d, a, e)
 
         if e > 0.005 then sideWords(m, a, e) end
     else
-        morphAt(m, 0.0, -PIN_SIZE * 0.5, frameOfMorph(e), alphaOf(a))
+        -- pin = true (opt-in, 12-21): the pin at rest, its tip on the anchor; looking still brings the words
+        morphAt(m, 0.0, -PIN_SIZE * 0.5, frameOfMorph(m.pin and 1.0 or e), alphaOf(a))
 
         local ta = alphaOf(a * clamp01((e - 0.4) / 0.6))
 
@@ -769,7 +791,8 @@ local function loop()
                         else
                             sleep = 0
 
-                            probe(m, now, ped, inside)
+                            -- seen through things: no new line of sight probe (one still out is collected)
+                            if m.ray or wallsOf(m) ~= 'through' then probe(m, now, ped, inside) end
 
                             -- projected (for the edge, the look and the fades) and drawn in this same pass
                             local sx, sy, on = project(w.ax, w.ay, w.az)
@@ -837,6 +860,18 @@ local function apply(m, o, before)
     m.lift       = tonumber(o.lift)
     m.range      = (tonumber(o.range) or DEFAULT_RANGE) + 0.0
     m.hideInside = o.hideInside == true and m.entity ~= nil
+    -- opt-in looks (12-21, the electrician); without them a marker is as before
+    m.pin        = o.pin == true
+    m.walls      = nil -- its script's setting
+    m.fade       = o.fade ~= false
+
+    if o.walls == 'through' then
+        m.walls = 'through'
+    elseif o.walls == 'dim' or o.walls == true then
+        m.walls = true
+    elseif o.walls == 'hide' or o.walls == false then
+        m.walls = false
+    end
     m.ownAccent  = parseAccent(o.accent)
     m.rgb        = m.ownAccent or parseAccent(m.cfg.accent) or { 63, 163, 209 }
 
@@ -901,7 +936,7 @@ local function update(res, id, fields)
     if fields.entity ~= nil and fields.entity ~= false then o.coords = nil end
     if fields.coords ~= nil and fields.coords ~= false then o.entity = nil end
 
-    for k, v in pairs(o) do if v == false and k ~= 'hideInside' then o[k] = nil end end
+    for k, v in pairs(o) do if v == false and k ~= 'hideInside' and k ~= 'walls' and k ~= 'fade' then o[k] = nil end end
 
     -- untilNear goes with the priority it was given with: a new priority alone ends it
     if fields.priority ~= nil and fields.untilNear == nil then o.untilNear = nil end
@@ -938,7 +973,9 @@ end
 local function set(res, key, value)
     local cfg = ownerOf(res)
 
-    if key == 'enabled' or key == 'walls' or key == 'distance' then
+    if key == 'walls' and value == 'through' then
+        cfg.walls = 'through'
+    elseif key == 'enabled' or key == 'walls' or key == 'distance' then
         cfg[key] = value ~= false and value ~= nil
     elseif key == 'units' then
         if not UNITS[value] then return false end

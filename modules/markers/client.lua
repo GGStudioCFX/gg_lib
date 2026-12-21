@@ -24,6 +24,10 @@ local reachedHooked, reachedFns = false, {}
 --   hideInside        an entity marker hides while the player sits in that vehicle
 --   untilNear         with a priority: back to the one it had once he is this many metres from it (or in it)
 --   bone, offset, lift   where on the entity: a bone name, a point in its own space, metres above (0.12)
+--   pin               true: the pin at rest on screen, its tip on the point (opt-in, 12-21)
+--   walls             this marker behind things: 'through' (full strength), 'dim' / true, 'hide' / false
+--                     (default: the script's walls setting)
+--   fade              false: no fading (whole in range, gone past it)
 function gg.markers.add(opts)
     assert(type(opts) == 'table', 'gg.markers.add: opts')
     assert((opts.entity and opts.entity ~= 0) or opts.coords, 'gg.markers.add: entity or coords')
@@ -50,7 +54,7 @@ function gg.markers.has(id)
 end
 
 -- This script's settings: enabled (its markers on/off, S645), walls (seen dimmed through things; false hides
--- them behind), distance (show the distance), units ('m' | 'ft' | 'yd'), accent.
+-- them behind; 'through' at full strength), distance (show the distance), units ('m' | 'ft' | 'yd'), accent.
 function gg.markers.set(key, value)
     return exports.gg_lib:ggMarkerSet(key, value) == true
 end

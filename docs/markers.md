@@ -16,6 +16,8 @@ The dot, circle and pin over a job's things: its work vehicle, a dumpster, a key
 
 Words show only while the player looks at it (its point near the middle of the screen); standing next to it is
 not looking. Behind a wall it dims (or hides, with `walls` off). It shows within 25 m, fading over the last 4.
+Three opt-in options change that for one marker (12-21, the electrician): `pin = true` (the pin at rest),
+`walls = "through"` (full strength behind things) and `fade = false` (no fading); every other marker is as before.
 
 ```lua
 local id = gg.markers.add({
@@ -87,11 +89,14 @@ Ids are scoped to the script that placed them, and a script's markers go when it
 | `hideInside` | An entity marker hides while the player sits in that vehicle |
 | `untilNear` | With a priority: back to the priority it had once the player is this many metres from it (or in it) |
 | `bone`, `offset`, `lift` | Where on the entity: a bone name, a point in its own space, metres above (0.12) |
+| `pin` | `true` shows the pin at rest on screen, its tip on the point (the words still only while looked at; parked on the edge it stays the circle) |
+| `walls` | This marker behind something: `"through"` at full strength, `"dim"` (or `true`) dimmed, `"hide"` (or `false`) gone; without it, the script's `walls` setting |
+| `fade` | `false`: no fading. Whole in range, gone past it, no easing in or out |
 
 | Setting | |
 | --- | --- |
 | `enabled` | `false` hides every marker of this script (the job's own markers setting) |
-| `walls` | `true` dims a marker behind something; `false` hides it |
+| `walls` | `true` dims a marker behind something; `false` hides it; `"through"` shows it at full strength |
 | `distance` | Show the distance (on `high`) |
 | `units` | `m`, `ft` or `yd` |
 | `accent` | The colour for markers given none |
