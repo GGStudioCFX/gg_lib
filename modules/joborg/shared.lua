@@ -37,6 +37,7 @@ joborg.ACCESS = { open = true, invite_only = true, closed = true }
 joborg.NAME_MIN        = 3
 joborg.NAME_MAX        = 20
 joborg.DESCRIPTION_MAX = 100
+joborg.LOGO_MAX        = 300
 joborg.SPLIT_STEP      = 5
 joborg.SPLIT_COOLDOWN  = 30   -- minutes between two changes of a company's pay split
 
@@ -73,6 +74,7 @@ joborg.ENGLISH = {
     orgerr_no_money            = "You need $%s in the bank.",
     orgerr_name_length         = "Company names are 3 to 20 characters.",
     orgerr_name_invalid        = "That name uses characters a company name cannot have.",
+    orgerr_logo                = "The logo must be an https link that ends in .png, .jpg, .webp or .gif.",
     orgerr_name_taken          = "Another company already has that name.",
     orgerr_closed              = "This company is not taking new members.",
     orgerr_full                = "This company has no free seats.",
@@ -223,6 +225,26 @@ function joborg.normalizeName(raw)
     return text
 end
 
+local PICTURES = { png = true, jpg = true, jpeg = true, webp = true, gif = true }
+
+--- A company logo's link: "" when it is left empty, else an https link to a picture (png, jpg, webp or gif, whatever
+--- follows its ?), or nil and the reason key.
+function joborg.normalizeLogo(raw)
+    if type(raw) ~= "string" then return nil, "orgerr_logo" end
+
+    local text = raw:gsub("^%s+", ""):gsub("%s+$", "")
+
+    if text == "" then return "" end
+    if #text > joborg.LOGO_MAX or text:find("[%s%c\"'<>\\\96]") or text:find("[\128-\255]") then return nil, "orgerr_logo" end
+
+    local path = text:match("^[hH][tT][tT][pP][sS]://[%w%-%.]+%.%a[%w%-]*:?%d*(/[^?#]*)")
+    local kind = path and path:match("%.(%a+)$")
+
+    if not kind or not PICTURES[kind:lower()] then return nil, "orgerr_logo" end
+
+    return text
+end
+
 --- The same name for a compare: trimmed, folded spaces, ASCII lower case.
 function joborg.sameName(a, b)
     local left, right = joborg.clean(a), joborg.clean(b)
@@ -286,7 +308,8 @@ end
 ---   text        function(key, ...) -> the job's localized line (lang:get)
 ---   words       { worker = "driver", work = "route", works = "routes", level = "driver level" }
 ---   levels      function() -> { { value, label } } the worker levels a founder may need
----   defaults    { required_level = 5, creation_cost = 25000, split = { min = 75, max = 95 },
+---   defaults    { required_level = 5, creation_cost = 25000, split = { min = 75, max = 95 } (false:
+---                 companies take no cut of pay, so no setting for it and no page shows it),
 ---                 pay_money = true, levels = { ... }, tiers = { ... } }
 ---   board       { { id, label, description, icon, metric | rotates, target_min,
 ---                   target_max, experience, money }, ... } the challenge board, in order
@@ -348,9 +371,19 @@ function joborg.settings(opts)
         default = math.floor(tonumber(defaults.creation_cost) or 25000),
     })
 
+    settings.define(root .. ".organizations.logos", {
+        group   = group,
+        label   = "Company Logos",
+        help    = "Companies may show their own logo, a picture link their owner pastes in, on the company page and the leaderboards. Off: every company shows its initials.",
+        type    = "boolean",
+        default = true,
+    })
+
+    joborg.noCut = defaults.split == false
+
     local split = defaults.split or {}
 
-    settings.define(root .. ".organizations.pay_split", {
+    if not joborg.noCut then settings.define(root .. ".organizations.pay_split", {
         group  = group,
         label  = ("%s Share of Pay"):format(worker:sub(1, 1):upper() .. worker:sub(2)),
         help   = ("How much of each %s's pay a company may let its %s keep; the company account takes the rest. Each company picks its share in this range, in steps of %d%%, at most once every %d minutes."):format(words.work or "job", worker .. "s", joborg.SPLIT_STEP, joborg.SPLIT_COOLDOWN),
@@ -360,7 +393,7 @@ function joborg.settings(opts)
             { key = "max", label = "Highest", type = "integer", min = 50, max = 100, step = 5, suffix = "%", edit_mode = "slider" },
         },
         default = { min = math.floor(tonumber(split.min) or 75), max = math.floor(tonumber(split.max) or 95) },
-    })
+    }) end
 
     -- MARK: Upgrades
 
@@ -400,7 +433,7 @@ function joborg.settings(opts)
         { key = "title",            label = "Name",            type = "string" },
         { key = "required_level",   label = "Company Level",   type = "integer", min = 0, help = "The company level this upgrade opens at." },
         { key = "cost",             label = "Cost",            type = "currency", min = 0 },
-        { key = "members",          label = "Seats",           type = "integer", min = 1, max = 100, help = "How many members the company can hold." },
+        { key = "members",          label = "Seats",           type = "integer", min = 1, max = 500, help = "How many members the company can hold." },
         { key = "challenge_slots",  label = "Challenge Slots", type = "integer", min = 0, max = 5, help = "How many goals of the challenge board are open." },
         { key = "money_bonus",      label = "Pay Bonus",       type = "integer", min = 0, max = 100, step = 1, suffix = "%", edit_mode = "slider" },
         { key = "experience_bonus", label = "XP Bonus",        type = "integer", min = 0, max = 100, step = 1, suffix = "%", edit_mode = "slider" },

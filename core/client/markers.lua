@@ -39,6 +39,7 @@ local PRIO     = { low = true, mid = true, high = true }
 
 local owners  = {} -- resource -> its settings and id counter
 local markers = {} -- 'resource:id' -> marker
+local leaving = {} -- markers already gone for their script, folding into themselves (MARK: Leaving)
 local running  = false
 local sleeping = false -- the thread is in a long Wait (every marker out of range, or he sits in the one marked)
 local gen      = 0     -- the thread that draws; a new marker while it sleeps starts a fresh one (no wait to show)
@@ -416,6 +417,9 @@ local function layout(str)
     local function add(cp)
         local gl = g[tostring(cp)] or g['63']
 
+        -- Russian, Chinese and Japanese are not on the sheet: the game's own text draws those words (12-22; they read "????")
+        if cp > 127 and not g[tostring(cp)] then L.other = (L.other or 0) + (cp >= 0x2E80 and 1.0 or 0.55) end
+
         if gl then
             -- a space only moves the pen: nothing to draw
             L[#L + 1] = (cp == 32 or cp == 160) and { 0, 0, 0, gl[4], blank = true } or gl
@@ -441,7 +445,11 @@ end
 local function wordsWidth(str, size)
     if not font or not str or str == '' then return 0.0 end
 
-    return layout(str).w * size / font.size / cam.aspect
+    local L = layout(str)
+
+    if L.other then return L.other * size / cam.aspect end
+
+    return L.w * size / font.size / cam.aspect
 end
 
 -- Words from x (their left, or their centre with `centre`), their caps' middle on y, at em `size`, from the
@@ -449,9 +457,11 @@ end
 local function words(str, x, y, size, rgb, a, centre, clean)
     if a <= 0 or not str or str == '' then return 0.0 end
 
-    if not font or not DrawSpriteUv then
-        -- no atlas or no DrawSpriteUv on this build: the game's own text, the closest it has
-        SetTextFont(4)
+    local other = font and layout(str).other
+
+    if not font or not DrawSpriteUv or other then
+        -- no atlas, no DrawSpriteUv on this build or letters the atlas lacks: the game's own text, the closest it has
+        SetTextFont(other and 0 or 4)
         SetTextScale(0.0, size * 21.0)
         SetTextColour(rgb[1], rgb[2], rgb[3], a)
         SetTextDropshadow(1, 0, 0, 0, a)
@@ -580,8 +590,12 @@ local RADIUS    = 0.371            -- the circle's radius, in sprite heights (47
 -- The circle -> pin at morph frame k (0 the circle, FRAMES - 1 the pin): the fill in the accent, Go Postal's
 -- ink outline, the icon. Its sprite box centred at (x, y); every frame has the circle at the same place in it.
 local function morphAt(m, x, y, k, a)
-    local h = PIN_SIZE
+    local scale = m.scale or 1.0
+    local h = PIN_SIZE * scale
     local w = h / math.max(0.5, cam.aspect)
+
+    -- a circle folds into its own middle, a pin into its tip
+    y = y + PIN_SIZE * (1.0 - scale) * (0.5 - (HEAD * (1.0 - k / (FRAMES - 1))))
 
     DrawSprite(TXD, FILL[k], x, y, w, h, 0.0, m.rgb[1], m.rgb[2], m.rgb[3], a)
     DrawSprite(TXD, LINE[k], x, y, w, h, 0.0, 255, 255, 255, a)
@@ -656,17 +670,20 @@ end
 local function tierPinned(m, d, a, e)
     local w = m.w
 
+    m.drawnAt, m.drawnA, m.drawnE = GetGameTimer(), a, e
+
     if not origin(w.ax, w.ay, w.az) then return end
 
     if m.prio == 'low' then
-        spr('dot', 0.0, 0.0, DOT_S, m.rgb, alphaOf(a))
+        spr('dot', 0.0, 0.0, DOT_S * (m.scale or 1.0), m.rgb, alphaOf(a))
 
         if e > 0.005 then sideWords(m, a, e) end
     else
         -- pin = true (opt-in, 12-21): the pin at rest, its tip on the anchor; looking still brings the words
         morphAt(m, 0.0, -PIN_SIZE * 0.5, frameOfMorph(m.pin and 1.0 or e), alphaOf(a))
 
-        local ta = alphaOf(a * clamp01((e - 0.4) / 0.6))
+        -- words = true (opt-in, 12-22, the work vehicle's kickoff): the words at rest too
+        local ta = alphaOf(a * (m.words and 1.0 or clamp01((e - 0.4) / 0.6)))
 
         if ta > 0 then tipWords(m, d, ta, m.prio == 'high') end
     end
@@ -717,6 +734,61 @@ local function drawTier(m, d, sx, sy, on, dt)
     tierPinned(m, d, a, e)
 end
 
+-- MARK: Leaving
+-- Sag 12-23: "when that thing vanishes ... it kind of collapses on itself". A marker its script takes away while it is
+-- on screen folds into itself where it last stood, in LEAVE_S: the words draw back into the dot (or the pin) first,
+-- then it swells a touch and shrinks to nothing. One that shows grows out of nothing the same way (APPEAR_S).
+-- Only the size and the words change, never the place. fade = false markers come and go at once, as they asked.
+local LEAVE_S  = 0.34
+local APPEAR_S = 0.18
+local SEEN_MS  = 150               -- drawn this lately: it was on screen
+local LEAVING_MAX = 8
+
+local function ease(t)
+    return t * t * (3.0 - 2.0 * t)
+end
+
+local function leave(m)
+    if m.fade == false or not m.cfg.enabled or not m.drawnAt or GetGameTimer() - m.drawnAt > SEEN_MS then return end
+    if (m.drawnA or 0.0) < 0.05 or #leaving >= LEAVING_MAX then return end
+
+    local w = m.w
+
+    leaving[#leaving + 1] = {
+        w = { ax = w.ax, ay = w.ay, az = w.az }, prio = m.prio, pin = m.pin, face = m.face, label = m.label, rgb = m.rgb,
+        cfg = m.cfg, a = m.drawnA, e = m.words and 1.0 or m.drawnE or 0.0, scale = 1.0, t = 0.0,
+    }
+
+    m.drawnAt = nil
+end
+
+local function drawLeaving(dt, me)
+    for i = #leaving, 1, -1 do
+        local g = leaving[i]
+
+        g.t = g.t + dt / LEAVE_S
+
+        if g.t >= 1.0 then
+            table.remove(leaving, i)
+        else
+            local w = g.w
+            local _, _, on = project(w.ax, w.ay, w.az)
+
+            if on then
+                local t = g.t
+                local e = g.e * (1.0 - ease(clamp01(t / 0.45)))
+
+                -- a touch bigger as the words come home, then down to nothing
+                g.scale = t < 0.35 and 1.0 + 0.14 * ease(t / 0.35) or 1.14 * (1.0 - ease((t - 0.35) / 0.65))
+
+                local dx, dy, dz = w.ax - me.x, w.ay - me.y, w.az - me.z
+
+                tierPinned(g, math.sqrt(dx * dx + dy * dy + dz * dz), g.a * clamp01((1.0 - t) / 0.25), e)
+            end
+        end
+    end
+end
+
 -- MARK: end of the tiers
 
 --------------------------------------------------
@@ -733,6 +805,8 @@ local function reached(m)
 end
 
 local function live()
+    if #leaving > 0 then return true end
+
     for _, m in pairs(markers) do
         if m.cfg.enabled then return true end
     end
@@ -769,8 +843,9 @@ local function loop()
             for _, m in pairs(markers) do
                 if m.cfg.enabled then
                     if m.hideInside and inside ~= 0 and inside == m.entity then
-                        -- he sits in it: nothing drawn, and it fades in again when he gets out
-                        m.showA, m.morphT, m.look, m.offA = 0.0, 0.0, false, nil
+                        -- he sits in it: it folds away, nothing drawn, and it comes back when he gets out
+                        leave(m)
+                        m.showA, m.morphT, m.look, m.offA, m.growT = 0.0, 0.0, false, nil, nil
 
                         if m.untilNear then reached(m) end
                         if sleep > INSIDE_MS then sleep = INSIDE_MS end
@@ -799,10 +874,25 @@ local function loop()
 
                             if on then calibrate(w.ax, w.ay, w.az, sx, sy) end
 
+                            if m.fade ~= false then
+                                m.growT = math.min(1.0, (m.growT or 0.0) + dt / APPEAR_S)
+                                m.scale = ease(m.growT)
+                            else
+                                m.scale = 1.0
+                            end
+
                             drawTier(m, d, sx, sy, on, dt)
                         end
+                    else
+                        -- what it marked is gone from the world
+                        leave(m)
                     end
                 end
+            end
+
+            if #leaving > 0 then
+                sleep = 0
+                drawLeaving(dt, me)
             end
 
             if sleep > 0 then sleeping = true end
@@ -847,7 +937,7 @@ local function apply(m, o, before)
     -- nothing to mark: the marker stays as it was
     if not entity and not vec(o.coords) then return false end
 
-    if entity ~= m.entity then m.w, m.dims, m.ray, m.behind, m.showA, m.morphT, m.look, m.offA = {}, nil, nil, nil, nil, nil, nil, nil end
+    if entity ~= m.entity then m.w, m.dims, m.ray, m.behind, m.showA, m.morphT, m.look, m.offA, m.growT = {}, nil, nil, nil, nil, nil, nil, nil, nil end
 
     m.entity = entity
     m.coords = not entity and vec(o.coords) or nil
@@ -862,6 +952,7 @@ local function apply(m, o, before)
     m.hideInside = o.hideInside == true and m.entity ~= nil
     -- opt-in looks (12-21, the electrician); without them a marker is as before
     m.pin        = o.pin == true
+    m.words      = o.words == true
     m.walls      = nil -- its script's setting
     m.fade       = o.fade ~= false
 
@@ -955,9 +1046,14 @@ end
 local function remove(res, id)
     local key = keyOf(res, id)
 
-    if not markers[key] then return false end
+    local m = markers[key]
+
+    if not m then return false end
 
     markers[key] = nil
+    leave(m)
+
+    if #leaving > 0 then loop() end
 
     return true
 end

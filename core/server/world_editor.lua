@@ -209,7 +209,7 @@ local function faceFor(def, words)
     if any({ "house", "home", "door", "doorstep", "porch" }) then return "house" end
     if any({ "business", "shop", "store", "counter", "till" }) then return "store" end
     if any({ "vehicle", "car", "van", "truck", "bus", "garage", "parking", "bay", "spawn", "trailer" }) then return "car" end
-    if any({ "ped", "npc", "clerk", "customer", "worker", "guard" }) then return "person" end
+    if any({ "ped", "npc", "clerk", "customer", "worker", "guard", "waiting", "buyer" }) then return "person" end
     if any({ "box", "boxe", "parcel", "package", "drop", "crate", "pallet" }) then return "box" end
 
     return "dot"
@@ -313,6 +313,73 @@ local function sceneOf(def)
     return scene
 end
 
+--------------------------------------------------
+-- MARK: What stands at a point
+--------------------------------------------------
+
+-- 12-24 (Sag: "when I hit on spot, it's spawning a ped instead of the car that would be there ... this is very hyper
+-- specific, but if we're gonna make this editor work for all of them, it's gonna have to be like that"): `shows` on a
+-- setting or a position column says what the job really puts at its points (docs/world-editor.md, "What stands at a
+-- point"). With `by` (a column of the row, or several) each row shows its own look: a flat tire's broken-down car, a
+-- military tow's Crusader.
+local function strings(value)
+    local out = {}
+
+    for _, item in ipairs(type(value) == "table" and value or { value }) do
+        if type(item) == "string" and item ~= "" then out[#out + 1] = item end
+    end
+
+    return out
+end
+
+local function looksOf(def, row)
+    local shows = type(def.shows) == "table" and def.shows or nil
+
+    if shows and shows.by ~= nil then
+        local parts = {}
+
+        for _, key in ipairs(strings(shows.by)) do parts[#parts + 1] = tostring(type(row) == "table" and row[key] or "") end
+
+        shows = type(shows.looks) == "table" and shows.looks[table.concat(parts, "/")] or shows.default
+    end
+
+    if type(shows) ~= "table" then return nil end
+
+    local out = {
+        models    = strings(shows.models or shows.model),
+        fallback  = strings(shows.fallback)[1],
+        scenarios = strings(shows.scenarios or shows.scenario),
+        with      = {},
+        lift      = finite(shows.lift),
+        heading   = finite(shows.heading),
+    }
+
+    -- root: the points are kept a metre over the ground (a ped's root), whatever stands there. Left out: a ped's are.
+    if type(shows.root) == "boolean" then out.root = shows.root end
+
+    for _, part in ipairs(type(shows.with) == "table" and shows.with or {}) do
+        if type(part) == "table" and type(part.model) == "string" and #out.with < 24 then
+            out.with[#out.with + 1] = { model = part.model, offset = plainVector(part.offset), heading = finite(part.heading) or 0.0 }
+        end
+    end
+
+    local area = type(shows.area) == "table" and shows.area or nil
+
+    if area then
+        local find = type(area.find) == "table" and area.find or nil
+
+        local key = strings(area.radius_key)[1]
+
+        out.area = {
+            radius = key and type(row) == "table" and finite(row[key]) or finite(area.radius),
+            key    = key,
+            find   = find and { label = strings(find.label)[1] or "", models = strings(find.models) } or nil,
+        }
+    end
+
+    return out
+end
+
 local function previewOf(def)
     if type(def.preview_model) == "string" and def.preview_model ~= "" then return def.preview_model end
 
@@ -338,7 +405,9 @@ local function branchOf(entry)
 
     if not pick then
         for _, field in ipairs(entry.item or {}) do
-            if field.type == "enum" and type(field.key) == "string" then pick = field break end
+            -- What a ped does or how a blip shows is no way to sort places (Sag's depot sat under "Back Turned, Turns
+            -- Around to Greet", 12-24).
+            if field.type == "enum" and type(field.key) == "string" and not field.key:find("^ped_") and not field.key:find("^blip_") then pick = field break end
         end
     end
 
@@ -495,7 +564,12 @@ local function innerOf(field)
         end
     end
 
-    return { field = field, main = main, spots = spots, lists = lists, model = model }
+    -- 12-24 (Sag on Bus: "it should be like pillbox hill, and then each one will be like a certain stop, and then it will
+    -- have like the bus stop location, and then the actual ... ped spawns"): `nest = "Stop"` makes each inner row a branch
+    -- of its own in the tree, its main spot and its other positions under it.
+    local nest = main and type(field.nest) == "string" and field.nest ~= "" and field.nest or nil
+
+    return { field = field, main = main, spots = spots, lists = lists, model = model, nest = nest }
 end
 
 -- The models a point_model list may take, as { value, label } from its enum column.
@@ -534,6 +608,20 @@ local function rowPoint(inner, item)
         local held = readKey(item, inner.model.key)
 
         point.model = type(held) == "string" and held ~= "" and held or nil
+    end
+
+    -- An area of the row's own size (shows.area.radius_key: Garbage's Radius).
+    local area = point and type(inner.main.shows) == "table" and inner.main.shows.area
+
+    if type(area) == "table" and type(area.radius_key) == "string" then point.radius = finite(readKey(item, area.radius_key)) end
+
+    -- near_key: which stop it is of ("Stage 3"), beside its number on the page.
+    if point and type(inner.field.near_key) == "string" then
+        for _, column in ipairs(inner.field.item) do
+            if type(column) == "table" and column.key == inner.field.near_key then
+                point.note = ("%s %s"):format(column.label or column.key, tostring(readKey(item, column.key) or ""))
+            end
+        end
     end
 
     return point
@@ -582,6 +670,8 @@ local function innerTitle(inner, item, number)
     for _, key in ipairs({ "label", "name", "title" }) do
         if type(item[key]) == "string" and item[key] ~= "" then return item[key] end
     end
+
+    if inner.nest then return ("%s %d"):format(inner.nest, number) end
 
     return ("%s #%d"):format(inner.field.label or inner.field.key, number)
 end
@@ -701,6 +791,19 @@ end
 
 -- Every list of positions a script marked, as the editor's groups (one per list of points, row column or single spot).
 -- `only` keeps one setting's.
+-- A list inside rows whose points stand on the ground whatever height was saved (on_ground = true, or the path of the
+-- setting that says so: Garbage's stops, Sag 12-23).
+local function groundOf(described, field)
+    if field.on_ground == true then return true end
+    if type(field.on_ground) ~= "string" then return nil end
+
+    for _, entry in ipairs(described.entries) do
+        if entry.path == field.on_ground then return entry.value ~= false or nil end
+    end
+
+    return nil
+end
+
 local function groupsOf(resource, described, only)
     local out = {}
     local script = described.label or resource
@@ -720,6 +823,7 @@ local function groupsOf(resource, described, only)
                     heading  = entry.heading ~= false,
                     model    = previewOf(entry),
                     preview  = sceneOf(entry),
+                    looks    = looksOf(entry),
                     gap      = finite(entry.min_gap),
                     face     = faceFor(entry, ("%s %s"):format(entry.label or "", entry.path)),
                     points   = tagAreas(pointsOf(entry.value)),
@@ -737,6 +841,7 @@ local function groupsOf(resource, described, only)
                     heading  = entry.heading ~= false,
                     model    = previewOf(entry),
                     preview  = sceneOf(entry),
+                    looks    = looksOf(entry),
                     gap      = finite(entry.min_gap),
                     face     = faceFor(entry, ("%s %s"):format(entry.label or "", entry.path)),
                     points   = tagAreas(pointOf(entry.value)),
@@ -764,7 +869,9 @@ local function groupsOf(resource, described, only)
                         local title = rowTitle(row, numbers[branch or ""], columns, inners)
 
                         -- A group of a list inside this row (its main spot, or one inner row's own positions).
-                        local function innerGroup(column, label, def, outer, points, single, pick)
+                        local function innerGroup(column, label, def, outer, points, single, pick, more)
+                            more = more or {}
+
                             out[#out + 1] = {
                                 key          = ("%s|%s|%d|%s"):format(resource, entry.path, index, column),
                                 resource     = resource,
@@ -784,9 +891,17 @@ local function groupsOf(resource, described, only)
                                 heading      = def.heading ~= false,
                                 model        = previewOf(def) or previewOf(outer),
                                 preview      = sceneOf(def) or sceneOf(outer),
+                                looks        = looksOf(def, more.item or row),
+                                seed         = more.seed,
+                                -- A nested list (nest): the branch each point is, and the group that belongs to one.
+                                nest         = more.nest,
+                                point_label  = more.point_label,
+                                of           = more.of,
+                                short        = more.short,
                                 gap          = finite(def.min_gap) or finite(outer.min_gap),
                                 face         = faceFor({ editor_icon = def.editor_icon or outer.editor_icon },
                                     ("%s %s %s %s"):format(def.label or "", def.key, outer.label or "", entry.label or "")),
+                                ground       = groundOf(described, outer),
                                 -- A point_model list: the models its points may take, and a new point's (item_default).
                                 models        = pick and pick.choices or nil,
                                 model_default = pick and pick.default or nil,
@@ -818,6 +933,7 @@ local function groupsOf(resource, described, only)
                                 heading      = field.heading ~= false,
                                 model        = previewOf(field),
                                 preview      = sceneOf(field),
+                                looks        = looksOf(field, row),
                                 gap          = finite(field.min_gap),
                                 face         = faceFor(field, ("%s %s %s"):format(field.label or "", field.key, entry.label or "")),
                                 points       = tagAreas(single and pointOf(value) or pointsOf(value)),
@@ -833,6 +949,19 @@ local function groupsOf(resource, described, only)
 
                                 list = type(list) == "table" and list or {}
 
+                                local mainKey = ("%s|%s|%d|%s"):format(resource, entry.path, index, inner.field.key)
+                                local mainList, mainAt = mainPoints(inner, list)
+                                local pointAt = {}
+
+                                for at, number in ipairs(mainAt) do pointAt[number] = at end
+
+                                -- What the page needs to put an inner row's own positions under its branch.
+                                local function belongs(number, item, def)
+                                    local at = inner.nest and pointAt[number] or nil
+
+                                    return { item = item, seed = number, of = at and { key = mainKey, index = at } or nil, short = def.label or def.key }
+                                end
+
                                 if inner.main then
                                     local pick = nil
 
@@ -846,7 +975,8 @@ local function groupsOf(resource, described, only)
                                         }
                                     end
 
-                                    innerGroup(inner.field.key, listLabel, inner.main, inner.field, (mainPoints(inner, list)), false, pick)
+                                    innerGroup(inner.field.key, listLabel, inner.main, inner.field, mainList, false, pick,
+                                        { nest = inner.nest, point_label = inner.main.label or inner.main.key })
                                 end
 
                                 for number, item in ipairs(list) do
@@ -857,14 +987,14 @@ local function groupsOf(resource, described, only)
                                         for _, spot in ipairs(inner.spots) do
                                             if whenMatches(spot.when, item) then
                                                 innerGroup(("%s/%d@%s/%s"):format(inner.field.key, number, mark, spot.key), ("%s · %s"):format(name, spot.label or spot.key),
-                                                    spot, inner.field, pointOf(readKey(item, spot.key)), true)
+                                                    spot, inner.field, pointOf(readKey(item, spot.key)), true, nil, belongs(number, item, spot))
                                             end
                                         end
 
                                         for _, field in ipairs(inner.lists) do
                                             if whenMatches(field.when, item) then
                                                 innerGroup(("%s/%d@%s/%s"):format(inner.field.key, number, mark, field.key), ("%s · %s"):format(name, field.label or field.key),
-                                                    field, inner.field, pointsOf(readKey(item, field.key)), false)
+                                                    field, inner.field, pointsOf(readKey(item, field.key)), false, nil, belongs(number, item, field))
                                             end
                                         end
                                     end
@@ -1141,6 +1271,28 @@ end
 -- A new inner row for a point added in the editor: the one a Ctrl+Z is taking back (removed this session at that very
 -- point, so it comes back whole), else the inner list's item_default with each column's own default where it has
 -- none and a fresh name; its keys (auto_key, unique_key) are made free; its main spot is the point.
+-- near_key: the column a new point takes from the nearest one (Garbage's Stage: trash added beside stop 3 is stop 3's),
+-- the next number when it is a place of its own.
+local NEAR_SAME = 60.0
+
+local function nearValue(inner, rows, point)
+    local key, best, bestD, most = inner.field.near_key, nil, NEAR_SAME * NEAR_SAME, 0
+
+    for _, other in ipairs(rows) do
+        local at, value = type(other) == "table" and pointOf(readKey(other, inner.main.key))[1], tonumber(readKey(other, key))
+
+        if at and value then
+            local d = (at.x - point.x) ^ 2 + (at.y - point.y) ^ 2
+
+            most = math.max(most, value)
+
+            if d < bestD then best, bestD = value, d end
+        end
+    end
+
+    return best or most + 1
+end
+
 local function newInner(src, inner, rows, point, place, raised)
     local def = inner.field
     local row, back = nil, false
@@ -1166,6 +1318,8 @@ local function newInner(src, inner, rows, point, place, raised)
         end
 
         freshName(def, rows, row)
+
+        if type(def.near_key) == "string" and inner.main then writeKey(row, def.near_key, math.floor(nearValue(inner, rows, point))) end
     end
 
     local keys, seen = {}, {}

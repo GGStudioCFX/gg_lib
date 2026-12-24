@@ -5,7 +5,8 @@ lua54 'yes'
 name 'gg_lib'
 author 'GG Studio'
 license 'LGPL-3.0-or-later'
-version '1.2.3'
+version '1.3.0'
+provide 'gg_lib-1.3.0-or-newer'
 description 'GG Studio | Import-based library: bridge, gg.* modules, /ggsettings | Discord: https://discord.gg/DqMXJzATph'
 
 ui_page "web/dist/index.html"
@@ -33,9 +34,16 @@ files {
     'media/music/*',
     -- gg.markers (core/client/markers.lua): the dot, the circle -> pin frames, the icons, the arrow and the letters.
     'media/markers/*',
+    -- The mini scripts (core/shared/minis.lua). Each folder by name: FiveM finds nothing for a * in the middle of a path. A server/ folder is never sent.
+    'minis/cityhall/mini.lua',
+    'minis/cityhall/schema/*.lua',
+    'minis/cityhall/shared/*.lua',
+    'minis/cityhall/client/*.lua',
+    'minis/cityhall/locales/*.json',
 }
 
 shared_scripts {
+    'core/shared/minis.lua',
     'core/shared/callback.lua',
     'core/shared/locale_names.lua',
 }

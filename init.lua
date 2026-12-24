@@ -575,7 +575,19 @@ local function loadDefaults()
     end
 end
 
-if GetResourceMetadata(RESOURCE, "gg_lib_mode", 0) ~= "modules" then
+local mode = GetResourceMetadata(RESOURCE, "gg_lib_mode", 0)
+
+if mode == "later" then
+    -- A mini script (core/shared/minis.lua) that is off needs its settings page only; it calls this once it is on.
+    local done = false
+
+    rawset(gg, "loadBridges", function()
+        if done then return end
+
+        done = true
+        loadDefaults()
+    end)
+elseif mode ~= "modules" then
     loadDefaults()
 end
 

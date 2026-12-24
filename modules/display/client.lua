@@ -568,6 +568,7 @@ local function ggBar(body)
     local called, done = ours("ggProgress", {
         duration      = data.duration,
         label         = data.label,
+        accent        = data.accent,
         canCancel     = body.canCancel,
         disable       = body.disable or (body.legacy and LEGACY_DISABLE) or nil,
         useWhileDead  = body.allow.useWhileDead,
@@ -823,8 +824,16 @@ local function roundOf(value)
     return nil
 end
 
--- One gg skill check with a round per difficulty. gg's game narrows the zone and speeds up
--- each round itself, so the rounds share the mean size and speed.
+-- How many rounds: random between the owner's fewest and most (GG settings, Interface).
+local function skillRounds()
+    local least = math.max(1, math.floor(tonumber(setting("interface.skillcheck_least")) or 2))
+    local most  = math.max(1, math.floor(tonumber(setting("interface.skillcheck_most")) or 5))
+
+    return math.random(math.min(least, most), math.max(least, most))
+end
+
+-- One gg skill check. The difficulties given set how wide the mark is and how fast it runs (their mean); how many rounds
+-- it takes is the owner's setting. gg's game narrows the zone and speeds up each round itself.
 function gg.display.skillCheck(difficulty, inputs)
     local rounds = {}
 
@@ -861,12 +870,13 @@ function gg.display.skillCheck(difficulty, inputs)
     if #pool == 0 then pool[1] = "E" end
 
     -- ox_lib picks a key from the inputs for every round; gg's game takes them in order.
+    local count = skillRounds()
     local keys = {}
 
-    for index = 1, #rounds do keys[index] = pool[math.random(#pool)] end
+    for index = 1, count do keys[index] = pool[math.random(#pool)] end
 
     local called, won = ours("ggMinigame", "skillcheck", {
-        rounds = #rounds,
+        rounds = count,
         zone   = math.max(8, math.min(90, math.floor(area / #rounds + 0.5))),
         speed  = math.floor(BASE_SPEED * speed / #rounds + 0.5),
         keys   = keys,

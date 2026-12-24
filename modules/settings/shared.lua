@@ -1151,6 +1151,7 @@ function settings.column.positions(key, label, options)
         -- The World Editor shows each point as this scene (a drop box, a prop, a ped with an animation beside it), and
         -- editor = false keeps the column out of a list the job put in it (core/server/world_editor.lua, sceneOf).
         preview = type(options.preview) == "table" and options.preview or nil,
+        shows = options.shows,
         editor = options.editor == false and false or nil,
         min_gap = options.gap,
     }
@@ -1184,7 +1185,25 @@ function settings.isResolved()
     return resolved
 end
 
-local function mergeKeyedDefaults(def, value)
+-- A keyed list (merge_key) is the owner's once he saves it: a shipped row he deletes stays deleted, he can empty the
+-- list, and Reset puts the shipped rows back (Sag 12-20, ticket 0309: "gglib should not re-add default stuff if it's
+-- deleted ... if they reset, it'll add back ... they should have full control"). Only a row shipped AFTER his save,
+-- one he never had in front of him, is added for him. `known` is the set of shipped keys the list had when he saved it
+-- (server.lua keeps it beside the stored value): a shipped row outside it is new. A list saved before gg_lib kept that
+-- set (known == nil) gets every shipped row it lacks, as gg_lib always did, until his next save of it records the set.
+local function shippedKeys(def)
+    local keys = {}
+
+    for _, row in ipairs(def.default or {}) do
+        if type(row) == "table" and row[def.merge_key] ~= nil then keys[#keys + 1] = tostring(row[def.merge_key]) end
+    end
+
+    return keys
+end
+
+settings.shippedKeys = shippedKeys
+
+local function mergeKeyedDefaults(def, value, known)
     if type(value) ~= "table" then return value end
 
     local present = {}
@@ -1193,12 +1212,19 @@ local function mergeKeyedDefaults(def, value)
         local row = value[index]
 
         if type(row) == "table" and row[def.merge_key] ~= nil then
-            present[row[def.merge_key]] = true
+            present[tostring(row[def.merge_key])] = true
         end
     end
 
+    local had = nil
+    if type(known) == "table" then
+        had = {}
+        for _, key in ipairs(known) do had[tostring(key)] = true end
+    end
+
     for _, row in ipairs(def.default or {}) do
-        if type(row) == "table" and row[def.merge_key] ~= nil and not present[row[def.merge_key]] then
+        local key = type(row) == "table" and row[def.merge_key] ~= nil and tostring(row[def.merge_key]) or nil
+        if key and not present[key] and not (had and had[key]) then
             value[#value + 1] = deepCopy(row)
         end
     end
@@ -1207,6 +1233,15 @@ local function mergeKeyedDefaults(def, value)
 end
 
 settings.mergeKeyedDefaults = mergeKeyedDefaults
+
+-- The shipped keys each keyed list had when it was last saved (server.lua fills it from the stored rows; nil for a list
+-- never saved or saved before gg_lib kept them).
+settings.knownKeys = settings.knownKeys or function() return nil end
+
+-- Only the server fills a keyed list in: a client is sent the server's own list, deletions and all, and takes it as is.
+local function onServer()
+    return type(IsDuplicityVersion) == "function" and IsDuplicityVersion() == true
+end
 
 function settings.apply(overrides)
     local changed = {}
@@ -1224,8 +1259,8 @@ function settings.apply(overrides)
             if migrated then ok, result = settings.validate(def, value) end
 
             if ok then
-                if def.merge_key then
-                    result = mergeKeyedDefaults(def, result)
+                if def.merge_key and onServer() then
+                    result = mergeKeyedDefaults(def, result, settings.knownKeys(path))
                 end
 
                 settings.write(path, result)
@@ -1379,6 +1414,22 @@ settings.resolveOptions = resolveOptions
 -- the rider roster picks from whatever classes exist right now. Those go out
 -- over NUI verbatim, so they have to be resolved here or a function reaches
 -- the encoder.
+-- 12-24: what really stands at a setting's (or column's) points in the World Editor (core/server/world_editor.lua, MARK:
+-- What stands at a point): a table, or a function read each time the editor asks, so it follows the job's own settings.
+local function resolveShows(def)
+    local shows = def.shows
+
+    if type(shows) == "function" then
+        local ok, answer = pcall(shows)
+
+        if not ok then logError(("Settings '%s' shows failed: %s"):format(tostring(def.path or def.key), answer)) end
+
+        shows = ok and answer or nil
+    end
+
+    return type(shows) == "table" and shows or nil
+end
+
 local function resolveFields(fields)
     if type(fields) ~= "table" then return fields end
 
@@ -1393,6 +1444,7 @@ local function resolveFields(fields)
             if ok and type(base) == "string" then copy.image_base = base end
         end
         copy.options = resolveOptions(field)
+        copy.shows = resolveShows(field)
         copy.fields = resolveFields(field.fields)
         copy.item = resolveFields(field.item)
         out[index] = copy
@@ -1507,6 +1559,7 @@ function settings.describe()
             -- 12-13: editor = "Edit Routes" (or true) puts this list in the World Editor, those words on its button in
             -- /ggsettings; anything else keeps it out (Sag: "it'll be like edit routes ... mainly focus on just routes").
             preview     = type(def.preview) == "table" and def.preview or nil,
+            shows       = resolveShows(def),
             editor      = (def.editor == true or (type(def.editor) == "string" and def.editor ~= "")) and def.editor or nil,
             image_base  = type(def.image_base) == "string" and def.image_base or nil,
             image_root  = def.image_root,

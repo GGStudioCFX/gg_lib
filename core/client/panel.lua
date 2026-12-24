@@ -144,8 +144,20 @@ local function stopEditing()
     send("panel_update", { editing = false })
 end
 
+-- Each script's colour, as its panel last named it: its progress bars, prompts and mini games take the same (Sag 12-23,
+-- on garbage's bar: "should obviously match the garbage job theme").
+local accents = {}
+
+function GGAccentOf(owner)
+    return owner and accents[owner] or nil
+end
+
 local function update(payload)
     if type(payload) ~= "table" then return end
+
+    local owner = GetInvokingResource()
+
+    if owner and type(payload.accent) == "string" and payload.accent ~= "" then accents[owner] = payload.accent end
 
     -- Every job draws the one panel (gg_hunting's look, Sag 2026-12-07); its only colour is `accent`.
     -- A theme from a script written for 2026-12-07's brand themes is ignored.

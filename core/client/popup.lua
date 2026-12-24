@@ -134,7 +134,7 @@ exports("ggTextUI", function(text, opts)
         variant  = variant,
         keybind  = keybind,
         icon     = icon,
-        accent   = "",
+        accent   = type(opts.accent) == "string" and opts.accent or (GGAccentOf and GGAccentOf(GetInvokingResource())) or "",
         enabled  = true,
     })
 

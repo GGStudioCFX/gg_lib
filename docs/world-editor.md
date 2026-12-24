@@ -183,6 +183,34 @@ outlined green, or red where the point is too close to another. A scene whose mo
 the points are drawn without it. Go Postal's Delivery Areas: a small parcel box at each house, a big one at each
 business, with the stock boxes standing in when its props pack is not on the server.
 
+## What stands at a point (`shows`, 12-24)
+
+Sag: "when I hit on spot, it's spawning a ped instead of the car that would be there ... if we're gonna make this editor
+work for all of them, it's gonna have to be like that". A list or a position column says what the job really puts there.
+Everything in the clicked branch within 70 m of the camera stands there as itself, and so does what belongs with the
+picked point (the customer beside a picked car). `shows` is a table, or a function read each time the editor asks, so it
+follows the job's own settings (the server's own contract cars, its own riders).
+
+```lua
+shows = { models = { "sultan", "asea" }, root = false, lift = 0.5 }              -- cars, taking turns along the list
+shows = { model = "v_corp_banktrolley", root = true, with = { { model = "xm_prop_x17_bag_01b", offset = { x = 0, y = 0, z = 0.2 }, heading = 90 } } }
+shows = { by = "contract", looks = { flat_tire = {...}, military = {...} }, default = {...} }   -- each row its own (by = { "a", "b" }: "a/b")
+shows = { area = { radius = 100, radius_key = "radius" } }                        -- a ring, no stand-in; the row's own radius
+shows = { root = true, area = { radius = 3, find = { label = "ATM", models = { "prop_atm_01" } } } }  -- takes a prop of the map's
+```
+
+| Field | Means |
+| --- | --- |
+| `models` / `model`, `fallback` | vehicles, peds or props; several take turns, the same one at the same point |
+| `scenarios` | what its peds do |
+| `with` | props fixed on the thing, as the job fixes them |
+| `root` | true: points are kept a metre over the floor (a ped's root), whatever stands there. Left out: only peds' are |
+| `lift` | metres over the ground a new point is kept (cars the job saves by their middle: 0.5) |
+| `area` | a ring on the ground. With `find`, a line to the prop it reaches, red and a warning when there is none |
+
+A nested list with `nest = "Stop"` is a branch per inner row (Bus: Route > Stop 3 > Bus Stop, Waiting Spots). A column
+named `ped_...` or `blip_...` never sorts the rows. Check: `tools/editorlooks.test.lua`.
+
 ## How points are saved
 
 - A stand spot (a ped list) is the ped's root, 1 m over the ground under the cursor, as every job reads it.

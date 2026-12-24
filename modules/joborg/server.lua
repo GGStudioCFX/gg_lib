@@ -170,6 +170,7 @@ local SCHEMA = {
                 `slug` VARCHAR(64) NOT NULL,
                 `name` VARCHAR(64) NOT NULL,
                 `description` VARCHAR(255) NOT NULL DEFAULT '',
+                `logo` VARCHAR(300) NOT NULL DEFAULT '',
                 `owner_identifier` VARCHAR(100) NULL DEFAULT NULL,
                 `owner_name` VARCHAR(100) NOT NULL DEFAULT '',
                 `access_mode` VARCHAR(16) NOT NULL DEFAULT 'open',
@@ -194,6 +195,7 @@ local SCHEMA = {
         ]],
         columns = {
             { "description", "VARCHAR(255) NOT NULL DEFAULT ''" },
+            { "logo", "VARCHAR(300) NOT NULL DEFAULT ''" },
             { "owner_identifier", "VARCHAR(100) NULL DEFAULT NULL" },
             { "owner_name", "VARCHAR(100) NOT NULL DEFAULT ''" },
             { "access_mode", "VARCHAR(16) NOT NULL DEFAULT 'open'" },
@@ -611,7 +613,19 @@ local function creation()
     }
 end
 
+local function logosOn()
+    return read("organizations.logos") ~= false
+end
+
+-- A company's logo as the pages may show it: "" with none, or with Company Logos off.
+local function logoOf(org)
+    return logosOn() and type(org.logo) == "string" and org.logo or ""
+end
+
 local function splitRange()
+    -- A job whose companies take no cut (defaults.split = false): its workers keep all of their pay.
+    if joborg.noCut then return { min = 100, max = 100, step = joborg.SPLIT_STEP, cooldown_minutes = joborg.SPLIT_COOLDOWN } end
+
     local value = read("organizations.pay_split")
 
     value = type(value) == "table" and value or {}
@@ -953,11 +967,6 @@ local function mine(ctx)
     return member, org, roleOf(org, member)
 end
 
--- Invites and requests of a player who just joined a company are done with.
-local function clearPending(identifier)
-    update("DELETE FROM {invites} WHERE identifier = ?", { identifier })
-end
-
 -- MARK: Ledger and feed
 
 local function balanceOf(orgId)
@@ -1054,6 +1063,16 @@ local function refresh(orgId, opts)
             if id then entry.extra[id] = true end
         end
     end
+end
+
+-- Invites and requests of a player who just joined a company are done with, and the companies they had asked lose the
+-- line at once: nobody accepts a player who is already somewhere else.
+local function clearPending(identifier)
+    local asked = query("SELECT org_id FROM {invites} WHERE identifier = ?", { identifier })
+
+    update("DELETE FROM {invites} WHERE identifier = ?", { identifier })
+
+    for _, row in ipairs(asked) do refresh(row.org_id) end
 end
 
 -- A line in the player's notification center, when they are online.
@@ -1268,6 +1287,7 @@ local function boardView(org, state, tiers)
             progress    = finished and target or math.min(current, target),
             target      = target,
             complete    = finished or (not locked and current >= target),
+            format      = entry.metric == "distance" and "distance" or nil, -- metres, drawn in the server's units
             reward      = { experience = entry.experience, money = pay and entry.money or 0 },
         }
     end
@@ -1485,6 +1505,7 @@ local function orgView(org, viewer)
     return {
         id               = org.slug,
         name             = org.name,
+        logo             = logoOf(org),
         description      = org.description or "",
         access           = joborg.ACCESS[org.access_mode] and org.access_mode or "open",
         owner            = { id = ownerId, name = org.owner_name or "" },
@@ -1560,7 +1581,7 @@ function joborg.payload(source)
     local now = os.time()
 
     for _, row in ipairs(query([[
-        SELECT i.id, i.from_name, i.at, o.slug, o.name, o.experience,
+        SELECT i.id, i.from_name, i.at, o.slug, o.name, o.logo, o.experience,
             (SELECT COUNT(*) FROM {members} m WHERE m.org_id = o.id) AS member_count
         FROM {invites} i JOIN {orgs} o ON o.id = i.org_id
         WHERE i.identifier = ? AND i.kind = 'invite' AND i.at > ?
@@ -1570,6 +1591,7 @@ function joborg.payload(source)
             id       = tostring(row.id),
             org      = row.slug,
             org_name = row.name,
+            logo     = logoOf(row),
             level    = levelOf(row.experience),
             members  = int(row.member_count),
             from     = row.from_name,
@@ -1606,6 +1628,7 @@ function joborg.summary(identifier)
     return {
         id      = org.slug,
         name    = org.name,
+        logo    = logoOf(org),
         level   = levelOf(org.experience),
         members = memberCount(org.id),
         role    = roleLabel(role),
@@ -1656,6 +1679,8 @@ function joborg.constants()
         split             = splitRange(),
         name_limit        = joborg.NAME_MAX,
         description_limit = joborg.DESCRIPTION_MAX,
+        logos             = logosOn(),
+        logo_limit        = joborg.LOGO_MAX,
         creation          = creation(),
         fleet             = job and job.fleet or false,
         pages             = job and job.pages or {},
@@ -1813,6 +1838,7 @@ actions.org_directory = function(ctx, body)
         list[#list + 1] = {
             id          = row.slug,
             name        = row.name,
+            logo        = logoOf(row),
             description = row.description or "",
             access      = joborg.ACCESS[row.access_mode] and row.access_mode or "open",
             level       = levelOf(row.experience),
@@ -2091,7 +2117,7 @@ actions.org_settings = function(ctx, body)
         if not can(mineRole, "manage_company") then return fail("orgerr_no_permission") end
 
         local sets, params = {}, {}
-        local renamed
+        local renamed, relogo
 
         if body.name ~= nil then
             local name, why = joborg.normalizeName(body.name)
@@ -2115,6 +2141,18 @@ actions.org_settings = function(ctx, body)
             if description ~= fresh.description then
                 sets[#sets + 1] = "description = ?"
                 params[#params + 1] = description
+            end
+        end
+
+        if body.logo ~= nil and logosOn() then
+            local logo, why = joborg.normalizeLogo(body.logo)
+
+            if not logo then return fail(why) end
+
+            if logo ~= fresh.logo then
+                sets[#sets + 1] = "logo = ?"
+                params[#params + 1] = logo
+                relogo = true
             end
         end
 
@@ -2143,7 +2181,7 @@ actions.org_settings = function(ctx, body)
 
         if renamed then feed(fresh.id, "rename", me.name, nil, renamed) end
 
-        refresh(fresh.id, { summary = renamed ~= nil })
+        refresh(fresh.id, { summary = renamed ~= nil or relogo == true })
 
         return { ok = true }
     end)
@@ -2913,12 +2951,13 @@ function joborg.leaderboard(board, page, source)
         local at = clamp(int(page, 1), 1, pages)
         local rows = {}
 
-        for index, row in ipairs(query(("SELECT o.slug, o.name, o.experience, o.%s AS value, (SELECT COUNT(*) FROM {members} m WHERE m.org_id = o.id) AS member_count FROM {orgs} o WHERE o.%s > 0 ORDER BY o.%s DESC, o.id ASC LIMIT %d OFFSET %d")
+        for index, row in ipairs(query(("SELECT o.slug, o.name, o.logo, o.experience, o.%s AS value, (SELECT COUNT(*) FROM {members} m WHERE m.org_id = o.id) AS member_count FROM {orgs} o WHERE o.%s > 0 ORDER BY o.%s DESC, o.id ASC LIMIT %d OFFSET %d")
             :format(column, column, column, BOARD_PAGE, (at - 1) * BOARD_PAGE))) do
             rows[index] = {
                 position = (at - 1) * BOARD_PAGE + index,
                 id       = row.slug,
                 name     = row.name,
+                logo     = logoOf(row),
                 value    = int(row.value),
                 members  = int(row.member_count),
                 level    = levelOf(row.experience),
@@ -2938,7 +2977,7 @@ function joborg.leaderboard(board, page, source)
     if org then
         local value = int(org[column])
 
-        out.org = { id = org.slug, name = org.name, members = memberCount(org.id) }
+        out.org = { id = org.slug, name = org.name, logo = logoOf(org), members = memberCount(org.id) }
 
         if value > 0 then
             local above = int((single(("SELECT COUNT(*) AS n FROM {orgs} WHERE %s > ? OR (%s = ? AND id < ?)"):format(column, column), { value, value, org.id }) or {}).n)

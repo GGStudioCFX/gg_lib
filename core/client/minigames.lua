@@ -289,7 +289,7 @@ local function play(name, opts, owner)
 
     SendNUIMessage({
         action = "minigame_start",
-        data   = { NAME = name, CONFIG = config, WORDS = words() },
+        data   = { NAME = name, CONFIG = config, WORDS = words(), ACCENT = GGAccentOf and GGAccentOf(owner) or nil },
     })
 
     tell("start", { name = name })
@@ -321,23 +321,6 @@ local function play(name, opts, owner)
 
     return outcome.success == true, result
 end
-
-local function shout(name)
-    local ped = PlayerPedId()
-    local id  = GetSoundId()
-
-    PlaySoundFromEntity(id, name, ped, nil, false, 0)
-
-    SetTimeout(6000, function() ReleaseSoundId(id) end)
-
-    TriggerServerEvent("gg_lib:sound:shout", name, nil, 12.0)
-end
-
-RegisterNUICallback("minigame_click", function(data, cb)
-    cb({ ok = true })
-
-    PlaySoundFrontend(-1, (data and data.good) and "HACKING_CLICK_GOOD" or "HACKING_CLICK_BAD", nil, false)
-end)
 
 RegisterNUICallback("minigame_finish", function(data, cb)
     cb("ok")
@@ -380,10 +363,6 @@ RegisterNUICallback("minigame_finish", function(data, cb)
         if data.variant == "steady" or data.variant == "slow" or data.variant == "more" then result.variant = data.variant end
         if data.mode == "taps" or data.mode == "top" or data.mode == "steady" or data.mode == "slow" or data.mode == "more" then result.mode = data.mode end
         if type(data.presses) == "number" then result.presses = math.max(0, math.floor(data.presses + 0.5)) end
-    end
-
-    if not (running and CUTTING[running.name]) then
-        shout(won and "HACKING_SUCCESS" or "HACKING_FAILURE")
     end
 
     tell("finish", {

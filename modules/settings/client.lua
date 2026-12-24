@@ -29,10 +29,56 @@ local function lateWait()
     return math.floor(30000 * (0.75 + math.random() * 0.5))
 end
 
+-- The last big set this game was sent, kept between joins with the server's stamp for it (server.lua, stampOf): the
+-- server answers "same" and sends nothing when it still fits. Any other server's set has another stamp.
+local CACHE_KEY = "gg_lib:settings:set"
+
+-- Exactly alike, 1 and 1.0 told apart: only a set that comes back from storage as it went in is kept.
+local function alike(a, b)
+    if type(a) ~= type(b) or math.type(a) ~= math.type(b) then return false end
+    if type(a) ~= "table" then return a == b end
+
+    for key, value in pairs(a) do
+        if not alike(value, b[key]) then return false end
+    end
+
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+
+    return true
+end
+
+local function heldSet()
+    local ok, held = pcall(function() return json.decode(GetResourceKvpString(CACHE_KEY) or "null") end)
+
+    if ok and type(held) == "table" and type(held.stamp) == "string" and type(held.values) == "table" then return held end
+end
+
+local function keepSet(stamp, values)
+    pcall(function()
+        local text = stamp and json.encode({ stamp = stamp, values = values }) or nil
+        local back = text and json.decode(text)
+
+        if back and alike(back.values, values) then
+            SetResourceKvp(CACHE_KEY, text)
+        else
+            DeleteResourceKvp(CACHE_KEY)
+        end
+    end)
+end
+
 local function pullSnapshot()
-    local ok, payload = GGCallback.await(channel("snapshot"))
+    local held = heldSet()
+    local ok, payload = GGCallback.await(channel("snapshot"), held and held.stamp or nil)
 
     if not ok or type(payload) ~= "table" then return false end
+
+    if payload.same then
+        payload.values = held and held.values or {}
+    elseif payload.stamp or held then
+        keepSet(payload.stamp, payload.values)
+    end
 
     revision = payload.revision or 0
     settings.resolve(payload.values or {})

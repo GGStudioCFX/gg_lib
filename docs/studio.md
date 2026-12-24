@@ -178,7 +178,7 @@ listens. Like a visual editor's preview it only draws: no gameplay callbacks,
 no saving.
 
 **Templates** come from another list setting. The script ships its looks there
-(`merge_key` brings them back), and **Save as Template** adds the open row's
+(Reset brings them back), and **Save as Template** adds the open row's
 look as `saved_1`, `saved_2`... Hovering a card tries it on the picture; its
 buttons put it on as unsaved changes.
 
@@ -284,7 +284,7 @@ refers to it goes in: the class first, then the reference.
 
 The result also says what was ignored (settings this script does not know),
 skipped (settings hidden right now), adjusted on the way in (rounded,
-normalised, or a shipped row put back), or left alone (not in the file). A file
+or normalised), or left alone (not in the file). A file
 exported from another script is refused; one from another version is noted.
 
 Only the `value` fields are read on import. Keys starting with `$` are ignored,

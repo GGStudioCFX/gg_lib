@@ -197,6 +197,9 @@ local function enabled()
     return not (held and held.values and held.values["general.server_map"] == false)
 end
 
+-- Whether the owner turned it off, asked before a map kept from an earlier session is shown (serverMap.ts).
+RegisterNUICallback("gg_servermap_state", function(_, cb) cb({ off = not enabled() }) end)
+
 -- The page is about to read: load the six dictionaries, then hand it their nui-img addresses.
 RegisterNUICallback("gg_servermap_need", function(_, cb)
     if not enabled() then return cb({ off = true }) end
@@ -257,8 +260,8 @@ RegisterNUICallback("gg_servermap_done", function(_, cb)
     release()
 end)
 
---- Reads the server's map now, in the background, so a map opened later shows it at once. Safe to call again: it is
---- read once a session.
+--- Gets the server's map ready now, in the background, so a map opened later shows it at once. Safe to call again: it
+--- is read once a session, and one kept from an earlier session is ready without waiting for that read.
 exports("ggServerMapWarm", function()
     SendNUIMessage({ action = "gg_servermap_warm" })
 end)

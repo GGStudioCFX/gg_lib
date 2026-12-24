@@ -149,12 +149,18 @@ gg.blip.deleteBlip = function(id)
     return false
 end
 
+-- color: { blip_color, route_color } and, since 12-23, sprite and scale: what is there to do (Sag: "whenever we do
+-- waypoints, it should have like a blip at that point resembling what the task would be"). Without a sprite it is the
+-- game's own dot, as before.
 gg.blip.CreateWaypoint = function(id, coords, color, name)
     if Waypoints[id] then
         return false
     end
 
     Waypoints[id] = gg.cleanup.track(AddBlipForCoord(coords.x, coords.y, coords.z), "blip")
+    if tonumber(color.sprite) then SetBlipSprite(Waypoints[id], math.floor(tonumber(color.sprite))) end
+    if tonumber(color.scale) then SetBlipScale(Waypoints[id], color.scale + 0.0) end
+
     SetBlipColour(Waypoints[id], color.blip_color)
     SetBlipRoute(Waypoints[id], true)
     BeginTextCommandSetBlipName('STRING')

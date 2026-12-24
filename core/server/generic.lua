@@ -498,6 +498,37 @@ define("interface.ox_textui_position", {
     default = "right-center",
 })
 
+-- Sag 12-23: "It'll be random. It'll be like 2 to 5 mini games. I can like select how many."
+define("general.npc_intro", {
+    group   = "general",
+    label   = "NPC Intro",
+    help    = "Job NPCs keep busy, turn around and greet a player who walks in, and say goodbye. Off, they just stand still.",
+    type    = "boolean",
+    default = true,
+})
+
+define("interface.skillcheck_least", {
+    group   = "general",
+    label   = "Skill Check Rounds, Fewest",
+    help    = "Every skill check picks a random number of rounds between this and the most. Set both the same for a fixed number.",
+    type    = "integer",
+    min     = 1,
+    max     = 10,
+    step    = 1,
+    default = 2,
+})
+
+define("interface.skillcheck_most", {
+    group   = "general",
+    label   = "Skill Check Rounds, Most",
+    help    = "The most rounds a skill check can ask for.",
+    type    = "integer",
+    min     = 1,
+    max     = 10,
+    step    = 1,
+    default = 5,
+})
+
 define("popup.position", {
     group   = "popup",
     label   = "Popup Anchor",

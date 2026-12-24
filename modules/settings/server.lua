@@ -6,6 +6,9 @@ local RESOURCE = GetCurrentResourceName()
 
 local overrides = {}   -- path -> stored value
 local orphaned  = {}   -- path -> stored value for paths no longer in the schema
+local known     = {}   -- path -> the shipped keys a keyed list had when it was saved (shared.lua mergeKeyedDefaults)
+
+settings.knownKeys = function(path) return known[path] end
 local revision  = 0
 local ready     = false
 
@@ -54,15 +57,22 @@ local function ensureTables()
     end)
 end
 
-local function encode(value)
-    return json.encode({ v = value })
+-- A keyed list is stored with the shipped keys it had when it was saved (k), so a shipped row the owner deleted is not
+-- put back and one shipped later is (Sag 12-20, ticket 0309).
+local function encode(value, keys)
+    return json.encode({ v = value, k = keys })
 end
 
 local function decode(raw)
     local ok, wrapper = pcall(json.decode, raw)
     if not ok or type(wrapper) ~= "table" then return nil end
 
-    return wrapper.v
+    return wrapper.v, type(wrapper.k) == "table" and wrapper.k or nil
+end
+
+local function keysFor(path)
+    local def = settings.schema[path]
+    return def and def.merge_key and settings.shippedKeys(def) or nil
 end
 
 local function loadOverrides()
@@ -75,10 +85,11 @@ local function loadOverrides()
     local undecodable = 0
 
     for _, row in ipairs(rows or {}) do
-        local value = decode(row.value)
+        local value, keys = decode(row.value)
 
         if value ~= nil then
             loaded[row.path] = value
+            known[row.path] = keys
         else
             undecodable = undecodable + 1
             gg.print.error(("Settings: row '%s' could not be decoded, using the default. Raw value: %s"):format(row.path, tostring(row.value)))
@@ -104,6 +115,7 @@ local function applyRenames(loaded)
                     if ok then
                         loaded[path] = loaded[old]
                         loaded[old] = nil
+                        known[path], known[old] = known[old], nil
                         gg.print.debug(("Settings: migrated stored override '%s' -> '%s'"):format(old, path))
                     end
 
@@ -234,6 +246,54 @@ local function broadcast(changed)
     end
 end
 
+-- A stamp of the whole saved set, so a player whose game already holds it is told "same" instead of being sent it again
+-- on every join (Sag 12-23: "storing the version numbers and then refetching"). FNV-1a over the values with their keys
+-- in order; worked out once per change, and only for a set big enough to be worth it.
+local STAMP_ABOVE = 4096
+local stamped = { revision = nil, stamp = nil }
+
+local function canonical(value, out)
+    if type(value) ~= "table" then
+        out[#out + 1] = math.type(value) == "float" and ("f%.17g"):format(value) or type(value):sub(1, 1) .. tostring(value)
+        return
+    end
+
+    local keys = {}
+
+    for key in pairs(value) do keys[#keys + 1] = key end
+
+    table.sort(keys, function(a, b)
+        if type(a) == type(b) then return a < b end
+        return type(a) < type(b)
+    end)
+
+    out[#out + 1] = "{"
+
+    for index = 1, #keys do
+        out[#out + 1] = type(keys[index]):sub(1, 1) .. tostring(keys[index]) .. "="
+        canonical(value[keys[index]], out)
+        out[#out + 1] = ";"
+    end
+
+    out[#out + 1] = "}"
+end
+
+function settings.stampOf(values)
+    local out = {}
+
+    canonical(values, out)
+
+    local text = table.concat(out)
+
+    if #text < STAMP_ABOVE then return nil end
+
+    local hash = 0xcbf29ce484222325
+
+    for index = 1, #text do hash = (hash ~ text:byte(index)) * 0x100000001b3 end
+
+    return ("%d:%016x"):format(#text, hash)
+end
+
 function settings.store.snapshot()
     local values = {}
 
@@ -333,7 +393,8 @@ function settings.store.check(changes)
     for path, value in pairs(accepted) do
         local def = settings.schema[path]
 
-        if def.merge_key then accepted[path] = settings.mergeKeyedDefaults(def, settings.deepCopy(value)) end
+        -- A save records every shipped key as seen, so nothing comes back: the page shows the list as it was sent.
+        if def.merge_key then accepted[path] = settings.mergeKeyedDefaults(def, settings.deepCopy(value), settings.shippedKeys(def)) end
     end
 
     return { ok = next(errors) == nil, errors = errors, accepted = accepted, renamed = renamed, revision = revision }
@@ -361,7 +422,7 @@ function settings.store.save(changes, actor, expectedRevision)
                 VALUES (?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by)
             ]],
-            values = { RESOURCE, path, encode(value), actor },
+            values = { RESOURCE, path, encode(value, keysFor(path)), actor },
         }
     end
 
@@ -418,6 +479,7 @@ function settings.store.save(changes, actor, expectedRevision)
 
     for path, value in pairs(accepted) do
         overrides[path] = value
+        known[path] = keysFor(path)
     end
 
     local changed = settings.applyLive(accepted)
@@ -481,6 +543,7 @@ function settings.store.reset(paths, actor, expectedRevision)
 
     for index = 1, #targets do
         overrides[targets[index]] = nil
+        known[targets[index]] = nil
     end
 
     local changed = settings.applyLive(restore)
@@ -613,10 +676,20 @@ exports("ggSettingsPrune", function(actor)
     return { ok = ok, result = result }
 end)
 
-GGCallback.register(("gg_settings:%s:snapshot"):format(RESOURCE), function()
+GGCallback.register(("gg_settings:%s:snapshot"):format(RESOURCE), function(_, known)
     if not settings.store.isReady() then return false end
 
-    return true, settings.store.snapshot()
+    local payload = settings.store.snapshot()
+
+    if stamped.revision ~= payload.revision then
+        stamped.revision, stamped.stamp = payload.revision, settings.stampOf(payload.values)
+    end
+
+    payload.stamp = stamped.stamp
+
+    if payload.stamp and known == payload.stamp then payload.same, payload.values = true, nil end
+
+    return true, payload
 end)
 
 exports("ggGenericSync", function(payload)

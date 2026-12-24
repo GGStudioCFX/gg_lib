@@ -28,15 +28,6 @@ local BLOCK = {
 -- so the pause menu doesn't open as well.
 local CANCEL_KEYS = { 200, 322, 73 }
 
--- The key the bar names for cancelling, and its word in the server's language.
-local CANCEL_KEY = "X"
-
-local function cancelWord()
-    local words = GGMenuWords and GGMenuWords()
-
-    return type(words) == "table" and words.menu_cancel or "Cancel"
-end
-
 local function controlsFor(disable)
     if type(disable) ~= "table" then return DEFAULT_BLOCK end
 
@@ -151,9 +142,8 @@ function GGProgress(data, owner)
             open = true,
             label = tostring(data.label or ""),
             duration = duration,
+            accent = type(data.accent) == "string" and data.accent or (GGAccentOf and GGAccentOf(owner)) or nil,
             canCancel = canCancel,
-            cancelKey = canCancel and CANCEL_KEY or nil,
-            cancelLabel = canCancel and cancelWord() or nil,
         },
     })
 

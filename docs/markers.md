@@ -65,6 +65,25 @@ gg.markers.remove(vanMark)
 `gg.markers.update(vanMark, { priority = "mid" })` ends a Find early. `low` is the plain dot, for a job that
 wants only that on its vehicle.
 
+### Getting them to it the first time
+
+`gg.markers.workVehicle` shows the way to a vehicle that was just brought out, and is gone for good once it has been
+boarded: the pin with its words while it is on screen, the screen edge with an arrow and the distance while it is not.
+
+```lua
+local mark = gg.markers.workVehicle({
+    netid  = net,                -- or entity
+    label  = "Your van",
+    icon   = "fa-van-shuttle",
+    accent = Config.accent,
+    style  = "pin",              -- "pin" | "circle" | "dot" | "off", or a function giving one
+    crew   = true,               -- the first one in ends it for the whole crew
+})
+
+mark:raise()    -- Find / Mark: back until they are 6 m from it or in it
+mark:remove()   -- the vehicle is returned, or the shift ends
+```
+
 ## Calls
 
 | Call | What it does |
@@ -90,6 +109,7 @@ Ids are scoped to the script that placed them, and a script's markers go when it
 | `untilNear` | With a priority: back to the priority it had once the player is this many metres from it (or in it) |
 | `bone`, `offset`, `lift` | Where on the entity: a bone name, a point in its own space, metres above (0.12) |
 | `pin` | `true` shows the pin at rest on screen, its tip on the point (the words still only while looked at; parked on the edge it stays the circle) |
+| `words` | `true`: the words show at rest too, not only while looked at (`mid` and `high`) |
 | `walls` | This marker behind something: `"through"` at full strength, `"dim"` (or `true`) dimmed, `"hide"` (or `false`) gone; without it, the script's `walls` setting |
 | `fade` | `false`: no fading. Whole in range, gone past it, no easing in or out |
 

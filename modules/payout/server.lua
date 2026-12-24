@@ -138,6 +138,8 @@ end
 ---   points   function(source) -> { { id, x, y, z, mode } }           where pay can be collected
 ---   reach    number    metres from a point that count as there (default 4.0)
 ---   collected function(source, result)                              after a collection, for counters
+---   waits    function() -> boolean                                  false: pay lands at once now, so whatever a worker still
+---                                                                    had waiting from before is paid as they come in
 function payout.setup(opts)
     if type(opts) ~= "table" or type(opts.pay) ~= "function" then
         error("gg.payout.setup wants a table with a pay function", 2)
@@ -288,7 +290,35 @@ end
 -- MARK: Callbacks
 --------------------------------------------------
 
+-- An owner turned collecting off with pay still waiting: it is paid wherever the worker is, never stranded.
+local function settle(source)
+    if not options or type(options.waits) ~= "function" or options.waits() then return end
+
+    local owed = payout.owed(source)
+
+    if owed.count > 0 or owed.money > 0 or owed.experience > 0 then payout.collect(source, nil, true) end
+end
+
+AddEventHandler(("%s:server:OnPlayerLoaded"):format(RESOURCE), function(playerId)
+    local target = tonumber(playerId)
+
+    if not target then return end
+
+    CreateThread(function()
+        Wait(5000) -- the job's own load first
+
+        local identifier = GetPlayerName(target) and identifierOf(target)
+
+        if not identifier then return end
+
+        push(target, load(identifier))
+        settle(target)
+    end)
+end)
+
 gg.callback.register(("%s:payout:owed"):format(RESOURCE), function(source)
+    CreateThread(function() settle(source) end)
+
     return payout.owed(source)
 end)
 

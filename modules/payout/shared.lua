@@ -7,8 +7,7 @@ gg.payout = gg.payout or {}
 -- Each depot picks how:
 --   table    the pay waits on a small table, one pile of cash for every finished job not
 --            yet collected. The worker clicks it and takes it in one grab.
---   ped      the depot ped holds it while the worker is near and hands it over: an
---            envelope, a money bag, or the briefcase when it is a lot.
+--   ped      the depot ped hands it over in an envelope when the worker asks for it.
 --   instant  paid the moment the job ends, as before.
 --
 -- The ledger is one row per worker and job in gg_studio_job_payouts, so a job resource
@@ -50,82 +49,49 @@ payout.PARTS = {
 
 -- MARK: What the depot ped holds
 --
--- While pay is owed and the worker is near, the depot ped holds it: an envelope out of his
--- pocket, or a money bag / the briefcase picked up from beside him. Every model and clip is
--- base game. Times are seconds into the clip, read from the clips' own prop tags.
---   model / bone / offset / rotation   how it sits in the hand (the worker takes it on the same bone)
---   ground   it waits on the ground beside the ped (ped-local x right, y forward)
---   out      the clip that brings it out; `attach` = when it is in the hand, `length` = when the hold starts
---   hold     the loop while it is held (flag 49: upper body, the ped can still turn)
---   away     the clip that puts it back; `release` = when it leaves the hand
---   pocket   the worker's own pocket move after the hand-over (envelope only); `hide` = gone, `stop` = clip ends
+-- The envelope is in his hand only for the hand-over. The bag and the briefcase are the pay table's.
+--   model / bone / offset / rotation   how it sits in the hand (`taker` is the worker's own hand, else the same)
 -- Not seen in game: the bag and case hang from bone 57005 (right hand); tune their offsets here.
-local GRIP = { dict = "missheistdocksprep1hold_cellphone", clip = "hold_cellphone", flag = 49 }
-local PICKUP = { dict = "pickup_object", clip = "pickup_low", attach = 0.84, length = 1.867 }
-local PUTDOWN = { dict = "pickup_object", clip = "putdown_low", release = 1.77, length = 3.533 }
-local TEXT = "amb@world_human_stand_mobile@male@text@"
-
 payout.HAND = {
     envelope = {
         model    = payout.PARTS.envelope,
         bone     = 28422, -- PH_R_Hand
-        offset   = { 0.06, 0.0, -0.02 },
-        rotation = { -90.0, 0.0, 0.0 },
-        out      = { dict = TEXT .. "enter", clip = "enter", attach = 1.32, length = 2.4 },
-        hold     = { dict = TEXT .. "base", clip = "base", flag = 49 },
-        away     = { dict = TEXT .. "exit", clip = "exit", release = 1.275, length = 2.833 },
-        pocket   = { dict = TEXT .. "enter", clip = "enter", hide = 1.32, stop = 1.4 },
+        offset   = { 0.065, 0.003, 0.0 }, -- between his thumb and fingers, seen in game 12-24
+        rotation = { 0.0, 15.0, 0.0 },
+        taker    = { bone = 28422, offset = { 0.065, 0.02, -0.035 }, rotation = { 0.0, 0.0, 0.0 } },
     },
     bag = {
         model    = payout.PARTS.bag,
         bone     = 57005, -- SKEL_R_Hand: hangs by its top knot, like the case by its handle
         offset   = { 0.424, 0.0, -0.057 },
         rotation = { 0.0, 280.0, 53.0 },
-        ground   = { x = 0.20, y = 0.40 },
-        out      = PICKUP,
-        hold     = GRIP,
-        away     = PUTDOWN,
     },
     case = {
         model    = payout.PARTS.carry,
         bone     = 57005,
         offset   = { 0.10, 0.0, 0.0 },
         rotation = { 0.0, 280.0, 53.0 },
-        ground   = { x = 0.20, y = 0.40 },
-        out      = PICKUP,
-        hold     = GRIP,
-        away     = PUTDOWN,
     },
 }
 
--- The paired hand-over, from the clips' own scene offsets: the worker stands 0.932 m in front
--- of the ped and 0.017 m to his right, facing him. Both clips start in the same frame; at
--- `take` the pay changes hands (the giver's reach peak), at `pocket` the worker's hand is back
--- at the hip, at `length` both clips end.
+-- The hand-over: his give and the worker's take start in the same frame, arms only, wherever the two stand. At `take` the
+-- pay changes hands (the giver's reach peak), at `pocket` the worker's hand is back at the hip, at `length` both clips end.
 payout.GIVE = {
     dict    = "mp_common",
     giver   = "givetake1_a",
     taker   = "givetake1_b",
-    forward = 0.932,
-    right   = 0.017,
+    show    = 0.35, -- it is in his hand, still down at his side
     take    = 1.2,
     pocket  = 2.0,
     length  = 3.333,
-    sound   = { name = "LOCAL_PLYR_CASH_COUNTER_INCREASE", set = "DLC_HEISTS_GENERAL_FRONTEND_SOUNDS" },
+    sound   = "envelope", -- gg_lib's own recording (core/client/sfx.lua), never GTA's cash counter (Sag 12-24: "the sound is just horrendous")
 }
 
--- When the ped holds: the worker within HOLD_IN metres has him take it out, past HOLD_OUT he
--- puts it away. A bag or case waits on the ground from GROUND_IN and goes past GROUND_OUT.
--- Within FACE_IN he turns to face the worker once they are FACE_ANGLE degrees off. The
--- worker must reach the hand-over mark within MARK metres.
+-- He hands it over when the worker picks Collect Money on him, from up to REACH metres (Sag 12-23: "you walk up and he'll say collect money").
+-- Both stay where they stand: the worker only turns to him, he never turns (Sag 12-24: "I don't want the player to like
+-- move, like maybe turn towards him").
 payout.HOLD = {
-    HOLD_IN    = 12.0,
-    HOLD_OUT   = 16.0,
-    GROUND_IN  = 30.0,
-    GROUND_OUT = 35.0,
-    FACE_IN    = 6.0,
-    FACE_ANGLE = 30.0,
-    MARK       = 0.35,
+    REACH = 2.8,
 }
 
 --- What a pay comes in: "envelope", "bag" (from bagFrom) or "case" (from caseFrom).
@@ -148,27 +114,17 @@ function payout.pick(money, caseFrom, bagFrom)
     return "envelope"
 end
 
+--- What the depot ped has it in: always the envelope, whatever the amount. Seen in game 12-23: the money bag model is a
+--- see-through bag of blank blocks up close; it and the case stay the pay table's.
+function payout.inHand()
+    return "envelope"
+end
+
 --- Whether anything is owed: { money, experience, count }.
 function payout.owes(owed)
     if type(owed) ~= "table" then return false end
 
     return (tonumber(owed.count) or 0) > 0 or (tonumber(owed.money) or 0) > 0 or (tonumber(owed.experience) or 0) > 0
-end
-
---- What a depot ped should hold right now, or nil (put it away).
----@param owed table { money, experience, count }
----@param distance number metres from the worker to the ped
----@param holding string|nil what the ped holds now (keeps it out to HOLD_OUT)
----@param caseFrom number|nil
----@param bagFrom number|nil
-function payout.holdWant(owed, distance, holding, caseFrom, bagFrom)
-    if not payout.owes(owed) then return nil end
-
-    local limit = holding and payout.HOLD.HOLD_OUT or payout.HOLD.HOLD_IN
-
-    if (tonumber(distance) or math.huge) > limit then return nil end
-
-    return payout.pick(owed.money, caseFrom, bagFrom)
 end
 
 --- How many piles a pay shows: one for every finished job, and one for pay with no job

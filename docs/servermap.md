@@ -17,6 +17,11 @@ Reading one of those pictures makes the game copy it off the graphics card and
 unpack it. gg_lib does that once, one picture at a time, a little apart, so
 opening a map never stutters the game.
 
+The last good read stays on the player's PC, apart for each server, so from the
+second join on a map shows at once. About half a minute later the pictures are
+read once more in the background: after you change your map pack, a player's
+first join may still show the old map for that moment.
+
 **Shared Settings > General > Server's Own Map** (on by default) turns it off.
 GG maps then show Rockstar's map.
 

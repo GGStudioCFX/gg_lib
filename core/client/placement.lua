@@ -30,6 +30,12 @@ local RAY_DISTANCE  = 60.0
 local COARSE_TURN   = 5.0
 local FINE_TURN     = 1.0
 
+-- gg.npc's own scenes (modules/npc) are shown as the GTA scene nearest to each while a ped is being placed.
+local WORK_LIKE = {
+    GG_SWEEP = "WORLD_HUMAN_JANITOR", GG_MAP = "WORLD_HUMAN_TOURIST_MAP", GG_NOTES = "WORLD_HUMAN_CLIPBOARD",
+    GG_TABLET = "WORLD_HUMAN_CLIPBOARD", GG_PHONE = "WORLD_HUMAN_STAND_MOBILE", GG_SCANNER = "WORLD_HUMAN_STAND_MOBILE", GG_GASCAN = "WORLD_HUMAN_STAND_IMPATIENT", GG_GUARD = "WORLD_HUMAN_GUARD_STAND",
+}
+
 local preview_ped = nil
 
 local active_state = nil
@@ -143,7 +149,7 @@ local function movePreview(state)
     end
 
     if state.scene and not state.scenario_running and GetGameTimer() >= (state.settled_at or 0) then
-        TaskStartScenarioInPlace(preview_ped, state.scene, 0, true)
+        TaskStartScenarioInPlace(preview_ped, WORK_LIKE[state.scene] or state.scene, 0, true)
         state.scenario_running = true
     end
 end

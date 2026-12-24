@@ -41,7 +41,7 @@ It defines, under `<root>`:
 | --- | --- | --- |
 | `organizations.required_level` | Level to Start a Company | The worker level a founder needs (options from `levels`). |
 | `organizations.creation_cost` | Cost to Start | A fee taken from the founder's bank. The company account starts empty. |
-| `organizations.pay_split` | (worker's share) | `{ min, max }`, 50-100 in steps of 5: the range each company picks its worker share from. |
+| `organizations.pay_split` | (worker's share) | `{ min, max }`, 50-100 in steps of 5: the range each company picks its worker share from. A job that passes `split = false` has no cut and no such setting (Bus). |
 | `org_upgrades.list` | Company Upgrades | Rows: name, company level, cost, seats, challenge slots, pay bonus %, XP bonus %. |
 | `org_challenges.list` | Challenge Board | Rows: name, description, icon, goal at level 1, goal at max level, company XP, company payout. |
 | `org_challenges.pay_money` | Challenges Pay Cash | Off: a cleared goal pays XP only. |

@@ -72,8 +72,29 @@ gg.phone.resource = NAME
 
 gg.phone.app = {}
 
+-- lb-phone's screen only listens for apps once the player's phone is loaded, and an app added before that never
+-- shows while lb-phone itself answers "App already exists". So it is ready a moment after the phone has its number.
+local LOADED_MS = 2500
+local loadedAt = nil
+
 gg.phone.app.ready = function()
-    return GetResourceState(NAME) == "started"
+    if GetResourceState(NAME) ~= "started" then
+        loadedAt = nil
+
+        return false
+    end
+
+    if NAME ~= "lb-phone" then return true end
+
+    if not loadedAt then
+        local ok, number = pcall(function() return exports[EXPORT]:GetEquippedPhoneNumber() end)
+
+        if not ok or type(number) ~= "string" or number == "" then return false end
+
+        loadedAt = GetGameTimer()
+    end
+
+    return GetGameTimer() - loadedAt >= LOADED_MS
 end
 
 -- lb-phone has no query for this; a defaultApp is installed the moment it is added.

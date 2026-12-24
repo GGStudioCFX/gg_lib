@@ -6,8 +6,7 @@ local payout = gg.payout
 -- are client-only objects, because only the worker it belongs to sees their own pay. The
 -- worker's own moves are ordinary scripted anims, so the players around see them.
 -- A job calls gg.payout.setup once, gg.payout.table(id, coords) for every table depot,
--- gg.payout.ped(id, ped, scene) when it spawns a depot ped on ped pay (he holds the pay
--- while it is owed), and gg.payout.fromPed(id, ped, scene) from that ped's Collect Pay target.
+-- gg.payout.ped(id, ped, scene) when it spawns a depot ped on ped pay, and gg.payout.fromPed(id, ped, scene) from his Collect Pay target.
 
 local RESOURCE = GetCurrentResourceName()
 
@@ -25,7 +24,7 @@ local GRABS = {
 local GIVE = payout.GIVE
 local HOLD = payout.HOLD
 
--- Carrying the case or the bag off: the right fingers close on the handle, the arm hangs.
+-- Carrying the case off: the right fingers close on the handle, the arm hangs.
 -- The dict's only clip is hold_cellphone (it was "static" before 1.0.32, which does not
 -- exist, so the carry pose never played).
 local CARRY = {
@@ -174,16 +173,13 @@ local function stow()
     if IsEntityPlayingAnim(ped, CARRY.dict, CARRY.clip, 3) then StopAnimTask(ped, CARRY.dict, CARRY.clip, 2.0) end
 end
 
--- The case or the bag stays in hand until the worker drives off, walks away or the time is up.
--- `object` is the one the ped handed over (already on the worker's hand); without it the
--- case is made in the hand.
-local function carryCase(from, object, kind)
+-- The case stays in hand until the worker drives off, walks away or the time is up.
+local function carryCase(from)
     stow()
 
     local ped = PlayerPedId()
-    local hand = payout.HAND[kind or "case"] or payout.HAND.case
-
-    object = object or holdInHand(ped, hand.model, hand.bone, hand.offset, hand.rotation)
+    local hand = payout.HAND.case
+    local object = holdInHand(ped, hand.model, hand.bone, hand.offset, hand.rotation)
 
     if not object then return end
 
@@ -305,7 +301,7 @@ local function build(point)
         options  = {
             {
                 name        = ("%s_payout_%s"):format(RESOURCE, tostring(point.id)),
-                icon        = options.icon or "fas fa-sack-dollar",
+                icon        = options.icon or "fas fa-envelope",
                 label       = options.label or "Collect Pay",
                 distance    = tonumber(options.reach) or 2.0,
                 canInteract = canCollect,
@@ -431,15 +427,12 @@ end
 -- MARK: The depot ped holds the pay
 --------------------------------------------------
 
--- A job registers its depot ped (gg.payout.ped) when it spawns it. While pay is owed and the
--- worker comes within HOLD_IN, the ped leaves his scenario and takes it out: the envelope from
--- his pocket, or the money bag / briefcase picked up from beside him (it waits on the ground
--- from GROUND_IN). He looks at the worker and turns to face them. When the worker leaves, is
--- paid or nothing is owed, he puts it away and goes back to his scenario. Everything here is
--- local to the worker's own game: only they see their own pay.
+-- A job registers its depot ped (gg.payout.ped) when it spawns it. The pay stays in his pocket and he goes on with what he
+-- was doing (Sag 12-24, on the envelope he stood there with: "really cleanup the money in hand"); it comes out as he
+-- reaches over. Everything here is local to the worker's own game: only they see their own pay. gg.npc (modules/npc) says
+-- his hello.
 
 local peds = {}
-local holdLoop = false
 
 local function alive(entry)
     return peds[entry.id] == entry and DoesEntityExist(entry.ped)
@@ -452,26 +445,6 @@ local function since(started, seconds)
     if left > 0 then Wait(left) end
 end
 
-local function play(ped, clip, flag, blend)
-    if not clip or not gg.util.loadAnimDict(clip.dict) then return false end
-
-    TaskPlayAnim(ped, clip.dict, clip.clip, blend or 4.0, -4.0, -1, flag or clip.flag or 0, 0, false, false, false)
-
-    return true
-end
-
-local function stopClip(ped, clip)
-    if clip and IsEntityPlayingAnim(ped, clip.dict, clip.clip, 3) then StopAnimTask(ped, clip.dict, clip.clip, 2.0) end
-end
-
--- A point x metres to the right and y forward of `origin` facing `heading`, at its height.
-local function offsetFrom(origin, heading, x, y)
-    local r = math.rad(heading)
-    local c, s = math.cos(r), math.sin(r)
-
-    return vector3(origin.x + x * c - y * s, origin.y + x * s + y * c, origin.z)
-end
-
 local function headingTo(from, to)
     return GetHeadingFromVector_2d(to.x - from.x, to.y - from.y)
 end
@@ -482,308 +455,77 @@ local function angleOff(a, b)
     return d > 180.0 and 360.0 - d or d
 end
 
-local function dropObject(entry)
-    remove(entry.object)
+-- gg.npc only when this script loaded it, as gg.npc asks for gg.payout.
+local function works(ped)
+    local npc = rawget(gg, "npc")
 
-    entry.object, entry.objectKind, entry.inHand = nil, nil, false
+    return npc ~= nil and npc.isWorking ~= nil and npc.isWorking(ped) == true
 end
 
--- A bag or case set on its spot beside the ped, from where he stands in his scenario.
-local function setOnGround(entry, object, kind)
-    local hand = payout.HAND[kind]
-    local spot = offsetFrom(entry.home, entry.heading, hand.ground.x, hand.ground.y)
+-- A GG_ scene is gg.npc's own work: it plays itself again once his hands are free (payout.hands).
+local function startScene(entry)
+    local scene = entry.scene
 
-    DetachEntity(object, false, false)
-    SetEntityCollision(object, false, false)
-    SetEntityCoordsNoOffset(object, spot.x, spot.y, spot.z - 0.5, false, false, false)
-    SetEntityHeading(object, entry.heading + 0.0)
-    FreezeEntityPosition(object, false)
-    PlaceObjectOnGroundProperly(object)
-    FreezeEntityPosition(object, true)
-end
+    if works(entry.ped) or type(scene) ~= "string" or scene == "" or scene:sub(1, 3) == "GG_" then return end
 
--- The bag or case waiting on the ground for `kind`, made when it is not there yet.
-local function groundObject(entry, kind)
-    if entry.object and entry.objectKind == kind and DoesEntityExist(entry.object) then return entry.object end
-
-    dropObject(entry)
-
-    local object = spawn(payout.HAND[kind].model, entry.home, entry.heading, false)
-
-    if not object then return nil end
-
-    -- The model loaded while something else set one out, or the ped went.
-    if not alive(entry) or entry.object then
-        remove(object)
-
-        return entry.object
-    end
-
-    entry.object, entry.objectKind, entry.inHand = object, kind, false
-
-    setOnGround(entry, object, kind)
-
-    return object
+    TaskStartScenarioInPlace(entry.ped, scene, 0, true)
 end
 
 local function leaveScene(entry)
     local ped = entry.ped
 
-    if IsPedUsingAnyScenario(ped) then
-        -- The scenario's own exit plays; a hand-over never starts mid-exit.
-        ClearPedTasks(ped)
+    if not IsPedUsingAnyScenario(ped) then return end
 
-        local deadline = GetGameTimer() + 3000
+    ClearPedTasks(ped)
 
-        while alive(entry) and IsPedUsingAnyScenario(ped) and GetGameTimer() < deadline do Wait(100) end
-    end
+    local deadline = GetGameTimer() + 3000
 
-    entry.inScene = false
+    while alive(entry) and IsPedUsingAnyScenario(ped) and GetGameTimer() < deadline do Wait(100) end
 end
 
--- A depot ped is frozen in place; he is let go only for the turn.
-local function turnTo(entry, heading, target)
-    local ped = entry.ped
+-- The worker turns to him where they stand and never walks; he goes on facing the way he did (Sag 12-24).
+local function faceHim(ped, me)
+    if angleOff(GetEntityHeading(me), headingTo(GetEntityCoords(me), GetEntityCoords(ped))) <= 12.0 then return end
 
-    if angleOff(GetEntityHeading(ped), heading) < 10.0 then return end
-
-    FreezeEntityPosition(ped, false)
-
-    if target then
-        TaskTurnPedToFaceEntity(ped, target, 1500)
-    else
-        TaskAchieveHeading(ped, heading, 1500)
-    end
-
-    local deadline = GetGameTimer() + 1500
-
-    while alive(entry) and GetGameTimer() < deadline and angleOff(GetEntityHeading(ped), heading) > 8.0 do Wait(50) end
-
-    if alive(entry) then FreezeEntityPosition(ped, true) end
+    TaskTurnPedToFaceEntity(me, ped, 700)
+    Wait(500)
 end
 
--- The hold loop is upper body only; a turn or a bump can end it, so it is played again.
-local function keepHolding(entry)
-    local hand = payout.HAND[entry.kind]
+-- Nothing in his hand any more.
+local function letGo(entry)
+    local object = entry.object
 
-    if hand and not IsEntityPlayingAnim(entry.ped, hand.hold.dict, hand.hold.clip, 3) and not IsPedRagdoll(entry.ped) then
-        play(entry.ped, hand.hold, hand.hold.flag, 2.0)
-    end
+    entry.kind, entry.object = nil, nil
+
+    return object
 end
 
--- The ped takes `kind` out and holds it. False when he could not (no model, the ped went).
-local function takeOut(entry, kind)
-    local ped, hand = entry.ped, payout.HAND[kind]
+-- The pay in his hand. False when it could not be (no model, the ped went).
+local function take(entry, kind)
+    local hand = payout.HAND[kind]
 
-    if not hand then return false end
-
-    gg.util.loadAnimDict(hand.out.dict)
-    gg.util.loadAnimDict(hand.hold.dict)
-
+    entry.kind = kind -- gg.npc puts his own work away from here
     leaveScene(entry)
 
-    if not alive(entry) then return false end
+    local object = alive(entry) and holdInHand(entry.ped, hand.model, hand.bone, hand.offset, hand.rotation) or nil
 
-    if hand.ground then
-        -- Picked up where it waits: he faces his own heading for the reach to land on it.
-        turnTo(entry, entry.heading)
-
-        local object = groundObject(entry, kind)
-
-        if not object or not alive(entry) then return false end
-
-        play(ped, hand.out, 0)
-
-        local started = GetGameTimer()
-
-        since(started, hand.out.attach)
-
-        if not alive(entry) or entry.object ~= object then return false end
-
-        attach(object, ped, hand.bone, hand.offset, hand.rotation)
-        entry.inHand = true
-
-        since(started, hand.out.length)
-    else
-        -- A bag left on the ground from a bigger pay goes.
-        dropObject(entry)
-
-        if not gg.util.loadModel(hand.model) then return false end
-
-        play(ped, hand.out, 0)
-
-        local started = GetGameTimer()
-
-        since(started, hand.out.attach)
-
-        if not alive(entry) then return false end
-
-        local object = holdInHand(ped, hand.model, hand.bone, hand.offset, hand.rotation)
-
-        if not object then return false end
-
-        if not alive(entry) then
-            remove(object)
-
-            return false
-        end
-
-        entry.object, entry.objectKind, entry.inHand = object, kind, true
-
-        since(started, hand.out.length)
-    end
-
-    if not alive(entry) then return false end
-
-    entry.kind = kind
-
-    play(ped, hand.hold, hand.hold.flag)
-    TaskLookAtEntity(ped, PlayerPedId(), -1, 2048, 3)
-
-    return true
-end
-
--- The ped puts what he holds away: the envelope back in his pocket, the bag or case back on
--- its spot (it stays there while the worker is within GROUND_OUT).
-local function putAway(entry)
-    local ped, hand = entry.ped, payout.HAND[entry.kind]
-
-    TaskClearLookAt(ped)
-
-    if not hand then
+    if not object then
         entry.kind = nil
 
-        return
+        return false
     end
 
-    if hand.ground then turnTo(entry, entry.heading) end
+    if not alive(entry) then
+        remove(object)
 
-    if not alive(entry) then return end
-
-    stopClip(ped, hand.hold)
-    play(ped, hand.away, 0)
-
-    local started = GetGameTimer()
-
-    since(started, hand.away.release)
-
-    if not alive(entry) then return end
-
-    if entry.object and DoesEntityExist(entry.object) then
-        if hand.ground then
-            setOnGround(entry, entry.object, entry.kind)
-            entry.inHand = false
-        else
-            dropObject(entry)
-        end
+        return false
     end
 
-    since(started, hand.away.length)
+    entry.object = object
 
-    entry.kind = nil
-end
+    SetEntityVisible(object, false, false)
 
-local function backToScene(entry)
-    TaskClearLookAt(entry.ped)
-    turnTo(entry, entry.heading)
-
-    if not alive(entry) then return end
-
-    if entry.scene and entry.scene ~= "" then TaskStartScenarioInPlace(entry.ped, entry.scene, 0, true) end
-
-    entry.inScene = true
-end
-
--- One thread per ped at a time walks him from what he holds to what he should hold.
-local function settle(entry)
-    if entry.moving or entry.giving then return end
-
-    entry.moving = true
-
-    CreateThread(function()
-        while alive(entry) and not entry.giving and entry.want ~= entry.kind do
-            if entry.kind then
-                putAway(entry)
-            elseif not takeOut(entry, entry.want) then
-                -- No model or clip on this build: try again in a while, not every beat.
-                entry.retryAt = GetGameTimer() + 10000
-
-                break
-            end
-        end
-
-        if alive(entry) and not entry.giving and not entry.kind and not entry.inScene then backToScene(entry) end
-
-        entry.moving = false
-    end)
-end
-
-local function holdTick()
-    local me = PlayerPedId()
-    local here = GetEntityCoords(me)
-    local free = canCollect()
-    local owes = free and owesSomething()
-    local cf, bf = caseFrom(), bagFrom()
-    local now = GetGameTimer()
-
-    for id, entry in pairs(peds) do
-        if not DoesEntityExist(entry.ped) then
-            payout.removePed(id)
-        elseif not entry.giving then
-            local at = GetEntityCoords(entry.ped)
-            local distance = #(here - at)
-
-            entry.want = free and payout.holdWant(state.owed, distance, entry.kind, cf, bf) or nil
-
-            -- The bag or case waits on the ground while the worker is near and it is theirs to take.
-            if not entry.moving and not entry.inHand then
-                local kind = owes and payout.pick(state.owed.money, cf, bf) or nil
-                local ground = kind and payout.HAND[kind].ground
-                local limit = entry.object and HOLD.GROUND_OUT or HOLD.GROUND_IN
-
-                if ground and distance <= limit then
-                    groundObject(entry, kind)
-                elseif entry.object then
-                    dropObject(entry)
-                end
-            end
-
-            if entry.kind and not entry.moving then
-                keepHolding(entry)
-
-                local facing = headingTo(at, here)
-
-                if distance <= HOLD.FACE_IN and now >= (entry.turnAt or 0)
-                    and angleOff(GetEntityHeading(entry.ped), facing) > HOLD.FACE_ANGLE then
-                    entry.turnAt = now + 2000
-                    entry.moving = true
-
-                    CreateThread(function()
-                        turnTo(entry, facing, me)
-                        entry.moving = false
-                    end)
-                end
-            end
-
-            if entry.want ~= entry.kind and now >= (entry.retryAt or 0) then settle(entry) end
-        end
-    end
-end
-
--- One loop for every depot ped, only while one is registered.
-local function startHoldLoop()
-    if holdLoop then return end
-
-    holdLoop = true
-
-    CreateThread(function()
-        while next(peds) do
-            holdTick()
-            Wait(500)
-        end
-
-        holdLoop = false
-    end)
+    return true
 end
 
 local function register(id, ped, scene)
@@ -797,19 +539,8 @@ local function register(id, ped, scene)
 
     if entry then payout.removePed(id) end
 
-    entry = {
-        id      = id,
-        ped     = ped,
-        scene   = scene,
-        home    = GetEntityCoords(ped),
-        heading = GetEntityHeading(ped),
-        inScene = true,
-        inHand  = false,
-    }
-
+    entry = { id = id, ped = ped, scene = scene }
     peds[id] = entry
-
-    startHoldLoop()
 
     return entry
 end
@@ -833,18 +564,34 @@ function payout.removePed(id)
 
     peds[id] = nil
 
-    remove(entry.object)
+    local held = entry.kind ~= nil
 
-    if DoesEntityExist(entry.ped) and (entry.kind or not entry.inScene) then
-        stopClip(entry.ped, entry.kind and payout.HAND[entry.kind].hold)
-        TaskClearLookAt(entry.ped)
-        FreezeEntityPosition(entry.ped, true)
+    remove(letGo(entry))
 
-        if entry.scene and entry.scene ~= "" then TaskStartScenarioInPlace(entry.ped, entry.scene, 0, true) end
+    if held and DoesEntityExist(entry.ped) then startScene(entry) end
+end
+
+local function entryOf(ped)
+    for _, entry in pairs(peds) do
+        if entry.ped == ped then return entry end
     end
 end
 
---- What a depot ped holds now: "envelope", "bag", "case" or nil.
+--- Whether the pay is in this ped's hand (or on its way out of it): gg.npc does no work of his own then.
+function payout.hands(ped)
+    local entry = entryOf(ped)
+
+    return entry ~= nil and (entry.kind ~= nil or entry.giving == true)
+end
+
+--- Whether this ped is handing the pay over just now: gg.npc leaves him alone.
+function payout.giving(ped)
+    local entry = entryOf(ped)
+
+    return entry ~= nil and entry.giving == true
+end
+
+--- What a depot ped holds now: "envelope", "bag" or nil.
 function payout.held(id)
     local entry = peds[id]
 
@@ -855,7 +602,6 @@ end
 -- MARK: The depot ped hands it over
 --------------------------------------------------
 
--- The hand-over ends: the worker is free, a refusal is told, the ped keeps holding.
 local function giveDone(entry, code)
     entry.giving = false
     state.busy = false
@@ -863,20 +609,23 @@ local function giveDone(entry, code)
     if code then refuse(code) end
 end
 
---- Collects at a depot ped (his Collect Pay target). He holds the pay out; the worker steps to
---- the hand-over mark in front of him and both play the paired give and take: the envelope goes
---- in the worker's pocket, the bag or case stays in their hand.
+--- He hands the pay over, from his Collect Money target. The worker turns to him where
+--- they stand, he gives, the worker takes and pockets it.
 ---@param id number the pay point (the depot)
 ---@param ped number the depot ped (a local ped the job made)
 ---@param scene string|nil the scenario he goes back to
 function payout.fromPed(id, ped, scene)
-    if not canCollect() then
-        if not owesSomething() then refuse("nothing_owed") end
+    local known = peds[id]
+
+    if payout.busy() or not ped or not DoesEntityExist(ped) then return end
+
+    -- His Collect Money is always there (Sag 12-23): with nothing waiting, or on a job, it says so.
+    if not owesSomething() or not canCollect() then
+        if known then known.giving = false end
+        refuse(owesSomething() and "working" or "nothing_owed")
 
         return
     end
-
-    if not ped or not DoesEntityExist(ped) then return end
 
     local entry = register(id, ped, scene)
 
@@ -884,110 +633,65 @@ function payout.fromPed(id, ped, scene)
     entry.giving = true
 
     local me = PlayerPedId()
-    local kind = payout.pick(state.owed.money, caseFrom(), bagFrom())
+    local kind = payout.inHand(state.owed.money, caseFrom(), bagFrom())
     local hand = payout.HAND[kind]
 
-    gg.util.loadAnimDict(GIVE.dict)
-    TaskTurnPedToFaceEntity(me, ped, 1000)
-
-    -- A take-out, put-away or turn in flight finishes first.
-    local deadline = GetGameTimer() + 8000
-
-    while entry.moving and GetGameTimer() < deadline do Wait(50) end
-
-    -- He holds the right pay out: the worker came straight to him, or the amount changed.
-    if entry.kind ~= kind then
-        if entry.kind then putAway(entry) end
-
-        if not alive(entry) or not takeOut(entry, kind) then return giveDone(entry, "failed") end
-    end
-
-    if not alive(entry) then return giveDone(entry, "failed") end
-
-    turnTo(entry, headingTo(GetEntityCoords(ped), GetEntityCoords(me)), me)
-    keepHolding(entry)
-
-    -- The worker steps onto the hand-over mark, facing him.
-    local pedAt, pedHeading = GetEntityCoords(ped), GetEntityHeading(ped)
-    local mark = offsetFrom(pedAt, pedHeading, GIVE.right, GIVE.forward)
-    local facing = (pedHeading + 180.0) % 360.0
+    if not gg.util.loadAnimDict(GIVE.dict) then return giveDone(entry, "failed") end
+    if entry.kind ~= kind and not take(entry, kind) then return giveDone(entry, "failed") end
 
     SetCurrentPedWeapon(me, joaat("WEAPON_UNARMED"), true)
 
-    if #(GetEntityCoords(me).xy - mark.xy) > 0.12 then
-        TaskGoStraightToCoord(me, mark.x, mark.y, mark.z, 1.0, 3000, facing, 0.1)
+    local npc = rawget(gg, "npc")
 
-        local walk = GetGameTimer() + 3000
+    -- What he holds is lowered, or goes to his other hand, before he reaches for the pay.
+    if npc and npc.freeHand then npc.freeHand(ped) end
 
-        while GetGameTimer() < walk and #(GetEntityCoords(me).xy - mark.xy) > 0.12 do Wait(50) end
-    end
+    faceHim(ped, me)
 
-    TaskAchieveHeading(me, facing, 600)
-    Wait(600)
-
-    if #(GetEntityCoords(me).xy - mark.xy) > HOLD.MARK then
-        ClearPedTasks(me)
-
-        return giveDone(entry, "too_far")
-    end
+    if not alive(entry) then return giveDone(entry, "failed") end
+    if #(GetEntityCoords(me) - GetEntityCoords(ped)) > HOLD.REACH then return giveDone(entry, "too_far") end
 
     -- The ledger is cleared before anything is paid and put back if paying fails.
     local result, code = gg.callback.await(("%s:payout:collect"):format(RESOURCE), id)
 
     if type(result) ~= "table" or not result.ok then
-        ClearPedTasks(me)
-
         return giveDone(entry, type(result) == "table" and result.error or (code == "busy" and "busy" or "failed"))
     end
 
     -- Both clips in the same frame; at the take frame the pay changes hands.
-    local object = entry.object
-
-    TaskPlayAnim(ped, GIVE.dict, GIVE.giver, 8.0, -8.0, -1, 0, 0, false, false, false)
-    TaskPlayAnim(me, GIVE.dict, GIVE.taker, 8.0, -8.0, -1, 0, 0, false, false, false)
+    TaskPlayAnim(ped, GIVE.dict, GIVE.giver, 4.0, -4.0, -1, 48, 0, false, false, false)
+    TaskPlayAnim(me, GIVE.dict, GIVE.taker, 4.0, -4.0, -1, 48, 0, false, false, false)
 
     local started = GetGameTimer()
 
+    -- Out of his pocket: it shows while his hand is still down at his side.
+    since(started, GIVE.show)
+
+    if entry.object and DoesEntityExist(entry.object) then SetEntityVisible(entry.object, true, false) end
+
     since(started, GIVE.take)
 
-    entry.object, entry.objectKind, entry.inHand, entry.kind = nil, nil, false, nil
+    local object = letGo(entry)
 
-    local held = object
+    if object and DoesEntityExist(object) then
+        local taker = hand.taker or hand
 
-    if held and DoesEntityExist(held) then
-        DetachEntity(held, false, false)
-        attach(held, me, hand.bone, hand.offset, hand.rotation)
-    else
-        held = holdInHand(me, hand.model, hand.bone, hand.offset, hand.rotation)
+        DetachEntity(object, false, false)
+        attach(object, me, taker.bone, taker.offset, taker.rotation)
     end
 
-    PlaySoundFromEntity(-1, GIVE.sound.name, me, GIVE.sound.set, false, 0)
+    TriggerEvent("gg_lib:sfx", GIVE.sound)
 
     since(started, GIVE.pocket)
+    remove(object)
 
-    if hand.pocket then
-        -- The envelope goes in the worker's pocket as their hand gets there.
-        play(me, hand.pocket, 48)
-
-        local pocketed = GetGameTimer()
-
-        since(pocketed, hand.pocket.hide)
-        remove(held)
-        since(pocketed, hand.pocket.stop)
-        stopClip(me, hand.pocket)
-    else
-        carryCase(GetEntityCoords(me), held, kind)
-    end
-
-    -- His clip ends; he goes back to his scenario.
     since(started, GIVE.length)
 
-    entry.inScene = false
-    entry.want = nil
+    entry.askAt = nil
 
     giveDone(entry)
 
-    if alive(entry) then settle(entry) end
+    if alive(entry) then startScene(entry) end
 
     collected(result)
 end
@@ -999,13 +703,13 @@ end
 --- Sets the job's pay table up. Call once.
 ---@param opts table
 ---   label      string     the target label (in the server's language)
----   icon       string     the target icon (default "fas fa-sack-dollar")
+---   icon       string     the target icon (default "fas fa-envelope")
 ---   reach      number     target distance (default 2.0)
----   caseFrom   number|function  the pay from which the depot ped hands over the briefcase
+---   caseFrom   number|function  the pay from which the table's comes in the briefcase
 ---   bagFrom    number|function  the pay from which he hands over a money bag (default a third of caseFrom)
 ---   canCollect function() -> boolean   extra checks (not on a route, hands free)
 ---   collected  function(result)        after a collection: the job's notice or panel
----   refused    function(code)          not_ready, nothing_owed, too_far, busy, failed
+---   refused    function(code)          not_ready, nothing_owed, working, too_far, busy, failed
 ---   changed    function(owed)          the total changed
 function payout.setup(opts)
     options = type(opts) == "table" and opts or {}

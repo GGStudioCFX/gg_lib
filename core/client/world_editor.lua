@@ -76,6 +76,9 @@ local HISTORY_MAX = 100
 local GHOST_ALPHA = 205
 local NOTICE_MS   = 4500
 local TWEEN_MS    = 380
+local PROP_RANGE  = 70.0    -- metres round the camera a clicked list's own props stand
+local PROP_MAX    = 48
+local PROP_MS     = 200     -- between looks at which of them should stand
 local MANY        = 12      -- a list with this many points or more is grouped by region and area
 
 local TXD   = "gg_world_editor"
@@ -121,7 +124,7 @@ local function clamp(value, low, high)
 end
 
 local function copyPoint(point)
-    return { x = point.x, y = point.y, z = point.z, heading = point.heading or 0.0, area = point.area, region = point.region, model = point.model }
+    return { x = point.x, y = point.y, z = point.z, heading = point.heading or 0.0, area = point.area, region = point.region, model = point.model, note = point.note, radius = point.radius }
 end
 
 local function copyPoints(list)
@@ -204,7 +207,9 @@ local function treeState()
     for _, group in ipairs(S.groups) do
         local points = {}
 
-        for index, point in ipairs(group.points) do points[index] = { a = point.area, r = point.region } end
+        for index, point in ipairs(group.points) do
+            points[index] = { a = point.area, r = point.region, n = point.note, b = S.conflicts[group.key] and S.conflicts[group.key][index] or nil }
+        end
 
         local lock = S.locks[lockKeyOf(group)]
 
@@ -227,12 +232,18 @@ local function treeState()
             locked       = (lock and lock.src ~= S.me) and lock.name or nil,
             held         = S.held == group.path,
             conflicts    = S.conflictCount[group.key] or 0,
+            nest         = group.nest,
+            point_label  = group.point_label,
+            of           = group.of,
+            short        = group.short,
             points       = points,
         }
     end
 
     return out
 end
+
+local findState   -- (MARK: Areas)
 
 local function panelState()
     local point, group = selectedPoint()
@@ -255,6 +266,7 @@ local function panelState()
             model_label = group.model_label,
             conflict = S.conflicts[group.key] and S.conflicts[group.key][S.sel.index] == true or false,
             conflict_with = S.conflictWith and S.conflictWith[group.key] and S.conflictWith[group.key][S.sel.index] or nil,
+            finds = findState(group, point),
             removable = not group.single or group.nullable == true,
         } or nil,
         SNAP     = S.snap,
@@ -373,6 +385,8 @@ local function inFocus(group, point)
     if not focus.keys[group.key] then return false end
     if focus.region and point.region ~= focus.region then return false end
     if focus.area and point.area ~= focus.area then return false end
+    -- One branch of a nested list (Bus: one stop): only its own point of the list they share.
+    if focus.only and focus.only.key == group.key and group.points[focus.only.index] ~= point then return false end
 
     return true
 end
@@ -972,7 +986,67 @@ end
 
 -- What a list's points stand for.
 local function kindOf(group)
-    return kindOfModel(group.model)
+    return kindOfModel(type(group.looks) == "table" and group.looks.models[1] or group.model)
+end
+
+-- Whether a list keeps its points a metre over the ground (a ped's root): peds' stand spots, and any list that says so
+-- (looks.root: Gruppe 6's trolleys and crates, kept that way by the job).
+local function rootedOf(group)
+    local looks = group.looks
+
+    if type(looks) == "table" and looks.root ~= nil then return looks.root end
+
+    -- A thing kept at its own height (the taxi's keys on the counter) is where the point is, not a metre under it.
+    if type(group.preview) == "table" and group.preview.model and group.preview.ground == false then return false end
+
+    return kindOf(group) == "ped"
+end
+
+-- How far over the ground a list keeps a point put on it.
+local function liftOf(group)
+    if group.ground then return 0.0 end
+    if rootedOf(group) then return PED_ROOT end
+
+    return type(group.looks) == "table" and group.looks.lift or 0.0
+end
+
+-- The scene at a list's point: its `preview`, else what its `shows` says (core/server/world_editor.lua, MARK: What stands
+-- at a point), else its vehicle or ped. Several models (a contract's cars, the people who ride) take turns along the
+-- list, the same one at the same point every time. nil: nothing of its own (a plain prop list has its own way below).
+local function sceneAt(group, index)
+    if type(group.preview) == "table" then return group.preview end
+
+    local looks = type(group.looks) == "table" and group.looks or nil
+    local models = looks and looks.models or (group.model and type(group.models) ~= "table" and { group.model }) or {}
+
+    if #models == 0 then return nil end
+
+    local turn = (group.row or 0) + (group.seed or 0) * 3 + index - 1
+    local model = models[turn % #models + 1]
+
+    if not looks and kindOfModel(model) == "object" then return nil end
+
+    group.scenes = group.scenes or {}
+
+    local scenarios = looks and looks.scenarios or {}
+    local scenario = scenarios[turn % math.max(1, #scenarios) + 1]
+    local key = model .. "|" .. (scenario or "")
+
+    if not group.scenes[key] then
+        local scene = { ground = true, with = looks and looks.with or nil }
+
+        if IsModelAPed(GetHashKey(model)) then
+            scene.ped = { model = model, scenario = scenario }
+        else
+            scene.model = model
+            scene.fallback = looks and looks.fallback or nil
+            scene.heading = looks and looks.heading or nil
+        end
+
+        group.scenes[key] = scene
+    end
+
+    return group.scenes[key]
 end
 
 -- A point_model list (core/server/world_editor.lua, MARK: Lists inside rows; Sag 12-19 on Garbage's stops: "prop
@@ -1027,6 +1101,8 @@ local function destroyGhost()
     local ghost = S and S.ghost
 
     if ghost then
+        for _, part in ipairs(ghost.parts or {}) do removeEntity(part, false) end
+
         removeEntity(ghost.held, false)
         removeEntity(ghost.ped, false)
         removeEntity(ghost.entity, ghost.kind ~= "ped" and ghost.thingKind ~= "ped")
@@ -1049,8 +1125,53 @@ local function sceneKey(scene)
 
     return table.concat({
         "scene", scene.model or "", ped and ped.model or "", ped and ped.anim and (ped.anim.dict .. "/" .. ped.anim.clip) or "",
-        ped and ped.scenario or "", ped and ped.hold and ped.hold.model or "",
+        ped and ped.scenario or "", ped and ped.hold and ped.hold.model or "", scene.with and #scene.with or 0,
     }, "|")
+end
+
+-- What lies on a scene's thing (looks.with: the bags on a trolley), each fixed where the job fixes it.
+local function attachParts(entity, scene, alpha)
+    local out = {}
+    local at = GetEntityCoords(entity)
+
+    for _, part in ipairs(scene.with or {}) do
+        local hash = GetHashKey(part.model)
+
+        if HasModelLoaded(hash) then
+            local prop = CreateObject(hash, at.x, at.y, at.z, false, false, false)
+
+            if prop and prop ~= 0 and DoesEntityExist(prop) then
+                local offset = part.offset or {}
+
+                if alpha then SetEntityAlpha(prop, alpha, false) end
+
+                SetEntityCollision(prop, false, false)
+                AttachEntityToEntity(prop, entity, GetEntityBoneIndexByName(entity, "chassis"),
+                    offset.x or 0.0, offset.y or 0.0, offset.z or 0.0, 0.0, 0.0, part.heading or 0.0, false, false, false, false, 2, true)
+                out[#out + 1] = prop
+            end
+        end
+    end
+
+    return out
+end
+
+-- The thing a ped of a scene holds, in its hand.
+local function attachHeld(entity, hold, alpha)
+    local prop = CreateObject(GetHashKey(hold.model), GetEntityCoords(entity), false, false, false)
+
+    if not prop or prop == 0 or not DoesEntityExist(prop) then return nil end
+
+    local offset, rotation = hold.offset or {}, hold.rotation or {}
+
+    if alpha then SetEntityAlpha(prop, alpha, false) end
+
+    SetEntityCollision(prop, false, false)
+    AttachEntityToEntity(prop, entity, GetPedBoneIndex(entity, hold.bone or 28422),
+        offset.x or 0.0, offset.y or 0.0, offset.z or 0.0, rotation.x or 0.0, rotation.y or 0.0, rotation.z or 0.0,
+        true, true, false, false, 2, true)
+
+    return prop
 end
 
 -- Scenes whose models could not load: not tried again every frame (the points are drawn without them).
@@ -1081,6 +1202,10 @@ local function sceneGhostFor(scene)
         if main then models[#models + 1] = main end
         if ped then models[#models + 1] = ped.model end
         if ped and ped.hold then models[#models + 1] = ped.hold.model end
+        for _, part in ipairs(scene.with or {}) do
+            -- What lies on it is an extra: without its model the thing itself still shows.
+            if IsModelValid(GetHashKey(part.model)) then models[#models + 1] = part.model end
+        end
 
         local loaded = main ~= false
 
@@ -1136,6 +1261,7 @@ local function sceneGhostFor(scene)
 
                 ghost.entity = entity
                 ghost.lift = (ghost.thingKind ~= "ped" and minimum) and math.abs(minimum.z) or 0.0
+                ghost.parts = attachParts(entity, scene, GHOST_ALPHA)
             end
         end
 
@@ -1148,20 +1274,7 @@ local function sceneGhostFor(scene)
                 SetPedCanRagdoll(entity, false)
                 ghost.ped = entity
 
-                if ped.hold then
-                    local prop = CreateObject(GetHashKey(ped.hold.model), at.x, at.y, at.z - 50.0, false, false, false)
-
-                    if prop and prop ~= 0 and DoesEntityExist(prop) then
-                        local offset, rotation = ped.hold.offset or {}, ped.hold.rotation or {}
-
-                        SetEntityAlpha(prop, GHOST_ALPHA, false)
-                        SetEntityCollision(prop, false, false)
-                        AttachEntityToEntity(prop, entity, GetPedBoneIndex(entity, ped.hold.bone or 28422),
-                            offset.x or 0.0, offset.y or 0.0, offset.z or 0.0, rotation.x or 0.0, rotation.y or 0.0, rotation.z or 0.0,
-                            true, true, false, false, 2, true)
-                        ghost.held = prop
-                    end
-                end
+                if ped.hold then ghost.held = attachHeld(entity, ped.hold, GHOST_ALPHA) end
             end
         end
 
@@ -1181,7 +1294,18 @@ local function sceneGhostFor(scene)
 end
 
 local function ghostFor(group, point)
-    if type(group.preview) == "table" then return sceneGhostFor(group.preview) end
+    -- The picked or dragged point's own look, else the one a new point here would have.
+    local picked = S.tool ~= "add" and ((S.drag and S.drag.key == group.key and S.drag.index) or (S.sel and S.sel.key == group.key and S.sel.index)) or nil
+    local scene = sceneAt(group, picked or #group.points + 1)
+
+    if scene then return sceneGhostFor(scene) end
+
+    -- An area alone (an ATM's reach): its ring is what shows, no stand-in.
+    if type(group.looks) == "table" then
+        destroyGhost()
+
+        return nil
+    end
 
     local own = pointModel(group, point)
     local kind = own and kindOfModel(own) or kindOf(group)
@@ -1250,17 +1374,64 @@ local function ghostFor(group, point)
     return nil
 end
 
-local function hideGhost(ghost)
-    if not ghost then return end
+--------------------------------------------------
+-- MARK: The props themselves
+--------------------------------------------------
 
-    if ghost.entity and DoesEntityExist(ghost.entity) then
-        if ghost.kind ~= "ped" and ghost.thingKind ~= "ped" then SetEntityDrawOutline(ghost.entity, false) end
+-- Sag 12-23 on Garbage's stops: "there's no props spawned in ... you should see the props spawned in ... all of them are
+-- floating ... by default, they'll just sit on ground properly". The clicked (or picked) list's points near the camera
+-- stand there as their own models, on the ground where the list keeps its points there (group.ground, the list's
+-- on_ground), else at the height saved. Local, without collision, gone with the editor.
 
-        SetEntityVisible(ghost.entity, false, false)
+local function placeKey(point)
+    return ("%.2f|%.2f|%.2f"):format(point.x, point.y, point.z)
+end
+
+-- Where a point stands: the ground under it once that is known, else its own height. Kept per place, so a save (the
+-- points come back as new tables) does not lose it.
+local function footOf(group, point)
+    if not group.ground then return point.z end
+
+    if point.foot == nil then point.foot = S.feet[placeKey(point)] or false end
+
+    return point.foot or point.z
+end
+
+local function groundFoot(group, point)
+    if not group.ground or point.foot then return end
+
+    local key = placeKey(point)
+
+    if S.feet[key] then
+        point.foot = S.feet[key]
+        return
     end
 
-    if ghost.ped and DoesEntityExist(ghost.ped) then SetEntityVisible(ghost.ped, false, false) end
-    if ghost.held and DoesEntityExist(ghost.held) then SetEntityVisible(ghost.held, false, false) end
+    RequestCollisionAtCoord(point.x + 0.0, point.y + 0.0, point.z + 0.0)
+
+    local found, z = GetGroundZFor_3dCoord(point.x + 0.0, point.y + 0.0, point.z + 1.0, false)
+
+    if found and math.abs(z - point.z) < 6.0 then
+        S.feet[key] = z
+        point.foot = z
+    end
+end
+
+local function dropProp(key)
+    local prop = S.props[key]
+
+    if not prop then return end
+
+    for _, other in ipairs(prop.others or {}) do removeEntity(other, false) end
+
+    removeEntity(prop.entity, false)
+    S.props[key] = nil
+end
+
+local function dropProps()
+    if not S or not S.props then return end
+
+    for key in pairs(S.props) do dropProp(key) end
 end
 
 -- A spot `offset` from a point, in the point's facing: x to its right, y ahead of it.
@@ -1272,12 +1443,298 @@ local function offsetFrom(point, heading, offset)
     return point.x + ox * c - oy * s, point.y + ox * s + oy * c
 end
 
+-- One prop on its point. False while its model is still coming.
+local function standProp(key, group, point, model, mark)
+    local hash = GetHashKey(model)
+
+    if not HasModelLoaded(hash) then
+        RequestModel(hash)
+
+        return false
+    end
+
+    local entity = CreateObjectNoOffset(hash, point.x + 0.0, point.y + 0.0, point.z + 0.5, false, false, false)
+
+    SetModelAsNoLongerNeeded(hash)
+
+    if not entity or entity == 0 or not DoesEntityExist(entity) then return false end
+
+    SetEntityHeading(entity, (point.heading or 0.0) + 0.0)
+
+    local low, high = GetModelDimensions(hash)
+
+    if not (group.ground and PlaceObjectOnGroundProperly(entity)) then
+        SetEntityCoordsNoOffset(entity, point.x + 0.0, point.y + 0.0, footOf(group, point) - low.z, false, false, false)
+    end
+
+    FreezeEntityPosition(entity, true)
+    SetEntityCollision(entity, false, false)
+    SetEntityInvincible(entity, true)
+
+    S.props[key] = { entity = entity, mark = mark, low = low, high = high, height = high.z - low.z, sure = not group.ground or point.foot ~= false }
+
+    return true
+end
+
+-- A car on its wheels at a spot, the way the job's own spawn settles. Its box says nothing of that: it can reach
+-- lower than the wheels, so a car stood on its box floats (Sag 12-24: "All the vehicles are floating"). Its collision is on only for
+-- the call. False, and the car where it was put, when the game finds no ground there.
+local function settle(entity, x, y, z)
+    SetEntityCoordsNoOffset(entity, x, y, z, false, false, false)
+    FreezeEntityPosition(entity, false)
+    SetEntityCollision(entity, true, true)
+
+    local stood = SetVehicleOnGroundProperly(entity, 5.0)
+    local rest = GetEntityCoords(entity).z
+
+    SetEntityCollision(entity, false, false)
+    FreezeEntityPosition(entity, true)
+
+    -- Onto a roof or through the floor is no parking spot.
+    if not stood or math.abs(rest - z) > 1.0 then
+        SetEntityCoordsNoOffset(entity, x, y, z, false, false, false)
+
+        return false
+    end
+
+    return true
+end
+
+-- The ground at a scene's spot (within a metre of the floor it is kept on), or nil while it is not known.
+local function sceneGround(x, y, floor)
+    local found, ground = GetGroundZFor_3dCoord(x + 0.0, y + 0.0, floor + 0.6, false)
+
+    return found and math.abs(ground - floor) < 1.0 and ground or nil
+end
+
+-- 12-24 (Sag: "if I click on La Puerta, everything inside of it will spawn in"): one point's whole scene stands there, solid
+-- to the eye and with no collision: the broken-down car, the customer beside it, the trolley with its bags. False while
+-- its models are still coming.
+local function standScene(key, group, point, scene, mark)
+    local main, ped = scene.model, scene.ped
+
+    if main and not IsModelValid(GetHashKey(main)) then main = scene.fallback end
+    if main and not IsModelValid(GetHashKey(main)) then main = nil end
+    if ped and not IsModelValid(GetHashKey(ped.model)) then ped = nil end
+
+    if not main and not ped then return false end
+
+    local models = { main or nil }
+
+    if ped then models[#models + 1] = ped.model end
+    if ped and ped.hold then models[#models + 1] = ped.hold.model end
+    for _, part in ipairs(scene.with or {}) do models[#models + 1] = part.model end
+
+    local ready = true
+
+    for _, model in ipairs(models) do
+        local hash = GetHashKey(model)
+
+        if IsModelValid(hash) and not HasModelLoaded(hash) then
+            RequestModel(hash)
+            ready = false
+        end
+    end
+
+    if ped and ped.anim and not HasAnimDictLoaded(ped.anim.dict) then
+        RequestAnimDict(ped.anim.dict)
+        ready = false
+    end
+
+    if not ready then return false end
+
+    local heading = point.heading or 0.0
+    local floor = point.z - liftOf(group)
+    local prop = { mark = mark, others = {}, scene = true, sure = true }
+
+    if main then
+        local hash = GetHashKey(main)
+        local x, y = offsetFrom(point, heading, scene.offset)
+        local ground = scene.ground ~= false and sceneGround(x, y, floor) or nil
+        local low, high = GetModelDimensions(hash)
+        local vehicle = IsModelAVehicle(hash)
+        local isPed = IsModelAPed(hash)
+        local z = (ground or floor) + (isPed and PED_ROOT or -low.z) + (scene.offset and scene.offset.z or 0.0)
+        local entity
+
+        if vehicle then
+            entity = CreateVehicle(hash, x, y, z, heading + 0.0, false, false)
+        elseif isPed then
+            entity = CreatePed(4, hash, x, y, z, heading + 0.0, false, false)
+        else
+            entity = CreateObjectNoOffset(hash, x, y, z, false, false, false)
+        end
+
+        if not entity or entity == 0 or not DoesEntityExist(entity) then return false end
+
+        SetEntityCoordsNoOffset(entity, x, y, z, false, false, false)
+        SetEntityHeading(entity, (heading + (scene.heading or 0.0)) % 360.0)
+
+        if vehicle then
+            SetVehicleDoorsLocked(entity, 4)
+            if ground then settle(entity, x, y, z) end
+        elseif isPed then
+            SetBlockingOfNonTemporaryEvents(entity, true)
+        elseif ground and not (scene.offset and (scene.offset.z or 0.0) ~= 0.0) then
+            PlaceObjectOnGroundProperly(entity)
+        end
+
+        FreezeEntityPosition(entity, true)
+        SetEntityCollision(entity, false, false)
+        SetEntityInvincible(entity, true)
+
+        prop.entity, prop.low, prop.high, prop.sure = entity, low, high, scene.ground == false or ground ~= nil
+        prop.top = GetEntityCoords(entity).z + high.z
+        prop.others = attachParts(entity, scene)
+
+        for _, part in ipairs(scene.with or {}) do
+            local _, tall = GetModelDimensions(GetHashKey(part.model))
+
+            if tall then prop.top = math.max(prop.top, GetEntityCoords(entity).z + (part.offset and part.offset.z or 0.0) + tall.z) end
+        end
+    end
+
+    if ped then
+        local hash = GetHashKey(ped.model)
+        local x, y = offsetFrom(point, heading, ped.offset)
+        local ground = sceneGround(x, y, floor)
+        local z = (ground or floor) + PED_ROOT + (ped.offset and ped.offset.z or 0.0)
+        local entity = CreatePed(4, hash, x, y, z, 0.0, false, false)
+
+        if entity and entity ~= 0 and DoesEntityExist(entity) then
+            SetEntityCoordsNoOffset(entity, x, y, z, false, false, false)
+            SetEntityHeading(entity, (heading + (ped.heading or 0.0)) % 360.0)
+            SetBlockingOfNonTemporaryEvents(entity, true)
+            SetPedCanRagdoll(entity, false)
+            FreezeEntityPosition(entity, true)
+            SetEntityCollision(entity, false, false)
+            SetEntityInvincible(entity, true)
+
+            if ped.hold then prop.others[#prop.others + 1] = attachHeld(entity, ped.hold) end
+
+            if ped.anim then
+                TaskPlayAnim(entity, ped.anim.dict, ped.anim.clip, 8.0, -8.0, -1, ped.anim.flag or 1, 0.0, false, false, false)
+            elseif ped.scenario then
+                TaskStartScenarioInPlace(entity, ped.scenario, 0, false)
+            end
+
+            if prop.entity then
+                prop.others[#prop.others + 1] = entity
+            else
+                local low, high = GetModelDimensions(hash)
+
+                prop.entity, prop.low, prop.high, prop.sure = entity, low, high, ground ~= nil
+                prop.top = z + 0.95
+            end
+        end
+    end
+
+    for _, model in ipairs(models) do SetModelAsNoLongerNeeded(GetHashKey(model)) end
+
+    if not prop.entity then return false end
+
+    S.props[key] = prop
+
+    return true
+end
+
+local function propKey(group, index) return group.key .. "#" .. index end
+
+local function propsFrame()
+    if now() - (S.propsAt or 0) < PROP_MS then return end
+
+    S.propsAt = now()
+
+    local near = {}
+    local range2 = PROP_RANGE * PROP_RANGE
+    local mate = S.sel and groupOf(S.sel.key)
+
+    for _, group in ipairs(S.groups) do
+        -- What belongs with the picked point (the customer beside a picked car) stands there too.
+        local beside = mate and mate.row and group.row == mate.row and group.path == mate.path
+        local shown = not S.hidden[group.key] and (beside or (S.focus and S.focus.keys[group.key]) or (S.sel and S.sel.key == group.key) or S.leaf == group.key)
+
+        if shown then
+            for index, point in ipairs(group.points) do
+                local dx, dy, dz = point.x - S.pos.x, point.y - S.pos.y, point.z - S.pos.z
+                local d2 = dx * dx + dy * dy + dz * dz
+
+                if d2 <= range2 and (beside or inFocus(group, point)) then
+                    groundFoot(group, point)
+
+                    local own = S.sel and S.sel.key == group.key and S.sel.index == index
+                    local scene = not own and sceneAt(group, index) or nil
+
+                    if scene then near[#near + 1] = { d2 = d2, group = group, point = point, index = index, scene = scene } end
+
+                    local model = type(group.models) == "table" and (point.model or group.model_default) or group.model
+
+                    -- The picked one is the ghost's (it moves with the cursor).
+                    if not scene and not own and type(group.looks) ~= "table" and type(group.preview) ~= "table" and model and kindOfModel(model) == "object" then
+                        near[#near + 1] = { d2 = d2, group = group, point = point, index = index, model = model }
+                    end
+                end
+            end
+        end
+    end
+
+    table.sort(near, function(a, b) return a.d2 < b.d2 end)
+
+    local keep, made = {}, 0
+
+    for at = 1, math.min(#near, PROP_MAX) do
+        local item = near[at]
+        local key = propKey(item.group, item.index)
+        local mark = (item.model or sceneKey(item.scene)) .. "|" .. placeKey(item.point) .. "|" .. math.floor(item.point.heading or 0)
+        local prop = S.props[key]
+
+        keep[key] = true
+
+        if prop and (prop.mark ~= mark or not DoesEntityExist(prop.entity) or (not prop.sure and not prop.scene and item.point.foot)
+            or (prop.scene and not prop.sure and sceneGround(item.point.x, item.point.y, item.point.z - liftOf(item.group)))) then
+            dropProp(key)
+            prop = nil
+        end
+
+        if not prop and made < 6 then
+            local stood
+
+            if item.scene then
+                RequestCollisionAtCoord(item.point.x + 0.0, item.point.y + 0.0, item.point.z + 0.0)
+                stood = standScene(key, item.group, item.point, item.scene, mark)
+            else
+                stood = standProp(key, item.group, item.point, item.model, mark)
+            end
+
+            if stood then made = made + 1 end
+        end
+    end
+
+    for key in pairs(S.props) do
+        if not keep[key] then dropProp(key) end
+    end
+end
+
+local function hideGhost(ghost)
+    if not ghost then return end
+
+    if ghost.entity and DoesEntityExist(ghost.entity) then
+        if ghost.kind ~= "ped" and ghost.thingKind ~= "ped" then SetEntityDrawOutline(ghost.entity, false) end
+
+        SetEntityVisible(ghost.entity, false, false)
+    end
+
+    if ghost.ped and DoesEntityExist(ghost.ped) then SetEntityVisible(ghost.ped, false, false) end
+    if ghost.held and DoesEntityExist(ghost.held) then SetEntityVisible(ghost.held, false, false) end
+    for _, part in ipairs(ghost.parts or {}) do if DoesEntityExist(part) then SetEntityVisible(part, false, false) end end
+end
+
 -- The scene at a point: the thing on the floor under the point (a stand spot is a ped's root, PED_ROOT up), the ped
 -- beside it playing its animation.
 local function placeScene(ghost, group, point, bad)
     local scene = ghost.scene
     local heading = point.heading or 0.0
-    local floor = kindOf(group) == "ped" and point.z - PED_ROOT or point.z
+    local floor = point.z - liftOf(group)
 
     if ghost.entity and DoesEntityExist(ghost.entity) then
         local x, y = offsetFrom(point, heading, scene.offset)
@@ -1291,9 +1748,24 @@ local function placeScene(ghost, group, point, bad)
 
         local z = base + (ghost.thingKind == "ped" and PED_ROOT or ghost.lift) + (scene.offset and scene.offset.z or 0.0)
 
-        SetEntityCoordsNoOffset(ghost.entity, x, y, z, false, false, false)
-        SetEntityHeading(ghost.entity, (heading + (scene.heading or 0.0)) % 360.0)
+        local turn = (heading + (scene.heading or 0.0)) % 360.0
+
+        if ghost.thingKind == "vehicle" and scene.ground ~= false then
+            -- Settled once where it stands, and again when it is moved, turned or the ground under it comes in.
+            local spot = ("%.3f|%.3f|%.3f|%.1f"):format(x, y, z, turn)
+
+            if ghost.spot ~= spot or now() >= (ghost.settleAt or math.huge) then
+                ghost.spot = spot
+                SetEntityRotation(ghost.entity, 0.0, 0.0, turn, 2, true)
+                ghost.settleAt = not settle(ghost.entity, x, y, z) and now() + 500 or nil
+            end
+        else
+            SetEntityCoordsNoOffset(ghost.entity, x, y, z, false, false, false)
+            SetEntityHeading(ghost.entity, turn)
+        end
+
         SetEntityVisible(ghost.entity, true, false)
+        for _, part in ipairs(ghost.parts or {}) do SetEntityVisible(part, true, false) end
 
         if ghost.thingKind ~= "ped" then
             local tone = bad and RED or GREEN
@@ -1354,7 +1826,7 @@ local function showGhost(group, point, bad)
         return
     end
 
-    local z = ghost.kind == "ped" and point.z or point.z + ghost.lift
+    local z = ghost.kind == "ped" and point.z or footOf(group, point) + ghost.lift
 
     SetEntityCoordsNoOffset(entity, point.x, point.y, z, false, false, false)
     SetEntityHeading(entity, point.heading or 0.0)
@@ -1387,9 +1859,17 @@ end
 
 -- Where a point's pin points: the ground under a stand spot, the point itself for a vehicle or prop.
 local function tipOf(group, point)
-    if kindOf(group) == "ped" then return point.x, point.y, point.z - PED_ROOT end
+    if rootedOf(group) and type(group.models) ~= "table" then return point.x, point.y, point.z - PED_ROOT end
 
-    return point.x, point.y, point.z
+    return point.x, point.y, footOf(group, point)
+end
+
+-- Its pin stands on top of the prop, once the prop stands there, so it never covers it.
+local function pinAt(group, point, index)
+    local x, y, z = tipOf(group, point)
+    local prop = S.props[propKey(group, index)]
+
+    return x, y, prop and (prop.top or z + prop.height) + 0.1 or z, prop ~= nil
 end
 
 local function faceOf(group)
@@ -1414,19 +1894,17 @@ local function drawPin(x, y, z, face, tone, scale, alpha, ring)
     ClearDrawOrigin()
 end
 
-local function drawNumber(x, y, z, number, scale)
-    local onScreen, sx, sy = GetScreenCoordFromWorldCoord(x, y, z)
-
-    if not onScreen then return end
-
+-- A point's number, inside its own pin (over the pin the numbers of a close group ran into each other: Sag 12-23, "the
+-- numbers are all fucked").
+local function drawNumber(sx, sy, number, scale)
     SetTextFont(4)
-    SetTextScale(0.0, 0.3)
+    SetTextScale(0.0, 0.27 * scale)
     SetTextColour(255, 255, 255, 235)
     SetTextOutline()
     SetTextCentre(true)
     BeginTextCommandDisplayText("STRING")
     AddTextComponentSubstringPlayerName(tostring(number))
-    EndTextCommandDisplayText(sx, sy - PIN_SIZE * scale - 0.024)
+    EndTextCommandDisplayText(sx, sy - PIN_SIZE * scale * 0.6 - 0.0095 * scale)
 end
 
 local function isAt(mark, key, index)
@@ -1437,8 +1915,7 @@ local function drawPins()
     local sel, lit = S.sel, S.treeHover
     local range2 = NEAR_RANGE * NEAR_RANGE
     local label2 = LABEL_RANGE * LABEL_RANGE
-    local labels = 0
-    local lifted = {}
+    local lifted, numbered = {}, {}
 
     -- Two passes: what is not in the clicked branch first and dim, then the branch over it.
     for pass = 1, 2 do
@@ -1470,23 +1947,55 @@ local function drawPins()
                                 scale = 1.2
                             end
 
-                            local x, y, z = tipOf(group, point)
+                            local x, y, z = pinAt(group, point, index)
 
-                            if isSel or isLit then
+                            if pass == 2 and labelled and focused and d2 <= label2 then
+                                numbered[#numbered + 1] = { x, y, z, face, tone, scale, index, d2, isSel or isLit }
+                            elseif isSel or isLit then
                                 lifted[#lifted + 1] = { x, y, z, face, tone, scale }
                             else
                                 drawPin(x, y, z, face, tone, scale, alpha, false)
-                            end
-
-                            if pass == 2 and labelled and focused and labels < LABEL_MAX and d2 <= label2 then
-                                labels = labels + 1
-                                drawNumber(x, y, z, index, scale)
                             end
                         end
                     end
                 end
             end
         end
+    end
+
+    -- Nearest first for the numbers (the picked one before all): where two pins would sit on each other the further one
+    -- keeps its plain face. Drawn furthest first, so the near one is on top.
+    table.sort(numbered, function(a, b)
+        if a[9] ~= b[9] then return a[9] == true end
+
+        return a[8] < b[8]
+    end)
+
+    local aspect = GetAspectRatio(false) or 1.78
+    local placed = {}
+
+    for order, pin in ipairs(numbered) do
+        local onScreen, sx, sy = GetScreenCoordFromWorldCoord(pin[1], pin[2], pin[3])
+        local clear = onScreen and order <= LABEL_MAX
+
+        for at = 1, clear and #placed or 0 do
+            local ex, ey = (placed[at][1] - sx) * aspect, placed[at][2] - sy
+
+            if ex * ex + ey * ey < (PIN_SIZE * 0.7) ^ 2 then clear = false break end
+        end
+
+        if clear then
+            placed[#placed + 1] = { sx, sy }
+            pin.at = placed[#placed]
+        end
+    end
+
+    for order = #numbered, 1, -1 do
+        local pin = numbered[order]
+
+        drawPin(pin[1], pin[2], pin[3], pin.at and "fill" or pin[4], pin[5], pin[6], 255, pin[9])
+
+        if pin.at then drawNumber(pin.at[1], pin.at[2], pin[7], pin[6]) end
     end
 
     for _, pin in ipairs(lifted) do drawPin(pin[1], pin[2], pin[3], pin[4], pin[5], pin[6], 255, true) end
@@ -1501,7 +2010,73 @@ local function drawPins()
     end
 end
 
--- The shown pin under the cursor: { key, index } or nil. The clicked branch's pins win over the dim ones.
+-- How far along the cursor's ray it enters an entity's own box, or nil: the shown props have no collision to hit.
+local function rayToBox(entity, low, high)
+    local dx, dy, dz = cursorRay()
+    local from = GetOffsetFromEntityGivenWorldCoords(entity, S.pos.x, S.pos.y, S.pos.z)
+    local to = GetOffsetFromEntityGivenWorldCoords(entity, S.pos.x + dx, S.pos.y + dy, S.pos.z + dz)
+    local enter, leave = 0.0, RAY_LENGTH + 0.0
+
+    for _, axis in ipairs({ "x", "y", "z" }) do
+        local start, slope = from[axis], to[axis] - from[axis]
+        -- A flat thing (a sheet of cardboard) still has something to hit.
+        local least, most = low[axis] - 0.05, high[axis] + 0.05
+
+        if math.abs(slope) < 0.000001 then
+            if start < least or start > most then return nil end
+        else
+            local a, b = (least - start) / slope, (most - start) / slope
+
+            if a > b then a, b = b, a end
+
+            enter, leave = math.max(enter, a), math.min(leave, b)
+
+            if enter > leave then return nil end
+        end
+    end
+
+    return enter
+end
+
+-- The shown prop under the cursor, as its pin (Sag 12-23: "they can click the number 28 or they can click the actual bin
+-- itself ... and it'll both count"). The picked one is the ghost's. A wall in front of it covers it.
+local function propUnderCursor()
+    local wall = S.aim and #(vector3(S.aim.x, S.aim.y, S.aim.z) - vector3(S.pos.x, S.pos.y, S.pos.z)) + 0.75 or nil
+    local best, bestAt = nil, nil
+
+    local function try(key, index, entity, low, high)
+        if not entity or not DoesEntityExist(entity) then return end
+
+        local at = rayToBox(entity, low, high)
+
+        if at and (not wall or at <= wall) and (not bestAt or at < bestAt) then best, bestAt = { key = key, index = index }, at end
+    end
+
+    for _, group in ipairs(S.groups) do
+        if not S.hidden[group.key] then
+            for index in ipairs(group.points) do
+                local prop = S.props[propKey(group, index)]
+
+                if prop then try(group.key, index, prop.entity, prop.low, prop.high) end
+            end
+        end
+    end
+
+    local ghost = S.ghost
+
+    local shown = ghost and (ghost.entity or ghost.ped)
+
+    if S.sel and shown and DoesEntityExist(shown) then
+        local low, high = GetModelDimensions(GetEntityModel(shown))
+
+        try(S.sel.key, S.sel.index, shown, low, high)
+    end
+
+    return best
+end
+
+-- What is under the cursor: { key, index } or nil. A shown pin first (the clicked branch's win over the dim ones), else
+-- the prop itself.
 local function pinUnderCursor()
     local aspect = GetAspectRatio(false) or 1.78
     local reach = (PIN_SIZE * PICK) ^ 2
@@ -1514,7 +2089,7 @@ local function pinUnderCursor()
                 local dx, dy, dz = point.x - S.pos.x, point.y - S.pos.y, point.z - S.pos.z
 
                 if dx * dx + dy * dy + dz * dz <= range2 then
-                    local x, y, z = tipOf(group, point)
+                    local x, y, z = pinAt(group, point, index)
                     local onScreen, sx, sy = GetScreenCoordFromWorldCoord(x, y, z)
 
                     if onScreen then
@@ -1532,7 +2107,132 @@ local function pinUnderCursor()
         end
     end
 
-    return best
+    return best or propUnderCursor()
+end
+
+--------------------------------------------------
+-- MARK: Areas
+--------------------------------------------------
+
+-- 12-24 (Sag: "restock ATM is weird because ... it just pulls a nearby ATM. So it'd be more of just an area"): a list whose
+-- points are areas (looks.area) shows each as a ring on the ground as wide as the job reads it. One that takes something
+-- of the map's (find: the ATMs) has a line to the one it reaches, and turns red where there is none.
+local FIND_MS = 1000
+local FIND_LOAD_MS = 4000   -- the map's props are given this long to stream in before "none" is believed
+
+local function areaRadius(group, point)
+    local area = type(group.looks) == "table" and group.looks.area
+
+    if not area then return nil end
+
+    return point.radius or area.radius
+end
+
+local function findNear(group, point)
+    local find = group.looks.area.find
+    local radius = areaRadius(group, point)
+
+    if not find or not radius then return nil end
+
+    S.found = S.found or {}
+
+    local key = group.key .. "|" .. placeKey(point)
+    local held = S.found[key]
+
+    if held and now() - held.at < FIND_MS then return held end
+
+    -- Looked at again after a while away: the props may have been let go of.
+    if not held or now() - held.at > 5000 then held = { since = now() } end
+
+    held.at, held.entity, held.spot = now(), nil, nil
+
+    for _, model in ipairs(find.models) do
+        local entity = GetClosestObjectOfType(point.x + 0.0, point.y + 0.0, point.z + 0.0, radius + 0.0, GetHashKey(model), false, false, false)
+
+        if entity and entity ~= 0 then
+            local at = GetEntityCoords(entity)
+            local d = #(at - vector3(point.x, point.y, point.z))
+
+            if not held.d or not held.entity or d < held.d then held.entity, held.spot, held.d = entity, at, d end
+        end
+    end
+
+    S.found[key] = held
+
+    -- The panel is told when the answer changes, not only when something is clicked.
+    local state = held.entity and "found" or (now() - held.since > FIND_LOAD_MS and "missing") or "looking"
+
+    if held.state ~= state then
+        held.state = state
+        dirty()
+    end
+
+    return held
+end
+
+local function nearCamera(point, range)
+    local dx, dy, dz = point.x - S.pos.x, point.y - S.pos.y, point.z - S.pos.z
+
+    return dx * dx + dy * dy + dz * dz <= range * range
+end
+
+local function missing(held)
+    return held ~= nil and not held.entity and now() - held.since > FIND_LOAD_MS
+end
+
+-- What the picked point's area finds, for its panel; nil for any other list.
+findState = function(group, point)
+    local area = type(group.looks) == "table" and group.looks.area
+
+    if not area or not area.find then return nil end
+
+    local held = nearCamera(point, PROP_RANGE) and findNear(group, point) or nil
+
+    return {
+        label  = area.find.label,
+        radius = areaRadius(group, point),
+        state  = held and ((held.entity and "found") or (missing(held) and "missing")) or nil,
+    }
+end
+
+local function drawArea(group, point, bad)
+    local radius = areaRadius(group, point)
+
+    if not radius then return end
+
+    local x, y, z = tipOf(group, point)
+    local tone = bad and RED or toneOf(group, point)
+    local held = nearCamera(point, PROP_RANGE) and findNear(group, point) or nil
+    local tall = clamp(radius * 0.05, 0.35, 5.0)
+
+    if missing(held) then tone = RED end
+
+    DrawMarker(1, x, y, z - (radius > 20.0 and tall * 0.5 or 0.05), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, radius * 2.0, radius * 2.0, tall,
+        tone[1], tone[2], tone[3], 95, false, false, 2, false, nil, nil, false)
+
+    if held and held.spot then
+        DrawLine(x, y, z + 1.0, held.spot.x, held.spot.y, held.spot.z + 1.0, tone[1], tone[2], tone[3], 255)
+    end
+end
+
+local function drawAreas()
+    for _, group in ipairs(S.groups) do
+        if not S.hidden[group.key] and type(group.looks) == "table" and group.looks.area then
+            for index, point in ipairs(group.points) do
+                local isSel = S.sel and S.sel.key == group.key and S.sel.index == index
+
+                -- Round a ped that stands there itself (a depot's Return Radius) only while it is the picked one.
+                if (isSel or (S.focus and inFocus(group, point) and not sceneAt(group, index))) and not (isSel and S.drag and S.drag.moving)
+                    and nearCamera(point, NEAR_RANGE + (areaRadius(group, point) or 0.0)) then
+                    drawArea(group, point, S.conflicts[group.key] and S.conflicts[group.key][index])
+                end
+            end
+        end
+    end
+
+    local candidate = S.candidate
+
+    if candidate and (S.tool == "add" or (S.drag and S.drag.moving)) then drawArea(candidate.group, candidate.point, candidate.bad) end
 end
 
 --------------------------------------------------
@@ -1587,6 +2287,8 @@ local function focusNode(data, noFrame)
         keys = keys,
         region = type(data.region) == "string" and data.region or nil,
         area = type(data.area) == "string" and data.area or nil,
+        only = type(data.only) == "table" and type(data.only.key) == "string" and tonumber(data.only.index)
+            and { key = data.only.key, index = math.floor(tonumber(data.only.index)) } or nil,
     }
 
     for _, group in ipairs(list) do
@@ -1658,7 +2360,7 @@ end
 
 -- A point on the ground under the cursor, as the list keeps it (a stand spot a metre up).
 local function pointAt(group, aim, heading, offset, model)
-    local lift = offset or (kindOf(group) == "ped" and PED_ROOT or 0.0)
+    local lift = group.ground and 0.0 or offset or liftOf(group)
 
     return {
         x = aim.x, y = aim.y, z = aim.z + lift, heading = group.heading and (heading or 0.0) % 360 or 0.0,
@@ -1708,6 +2410,9 @@ local function pickAndDrag(free)
                     points[drag.index] = drag.point
                     save(group, points, before)
                 end
+            elseif not drag.moving then
+                -- A click, not a drag: the camera goes to it, as from the list (Sag 12-23).
+                frameOn({ group.points[drag.index] })
             end
         end
     elseif free and clicked() then
@@ -1723,6 +2428,8 @@ local function pickAndDrag(free)
                 local offset = ground and clamp(at.z - ground, -0.5, 3.0) or nil
 
                 S.drag = { key = hit.key, index = hit.index, from = S.aim or at, offset = offset }
+            elseif target then
+                frameOn({ target.points[hit.index] })
             end
         else
             deselect()
@@ -1873,7 +2580,7 @@ local function duplicateSelected()
 
     local ground, under = groundUnder(copy), groundUnder(point)
 
-    if ground then copy.z = ground + (point.z - (under or point.z)) end
+    if ground then copy.z = group.ground and ground or ground + (point.z - (under or point.z)) end
 
     local before = copyPoints(group.points)
     local points = copyPoints(group.points)
@@ -1976,7 +2683,7 @@ local function dropSelected()
     local before = copyPoints(group.points)
     local points = copyPoints(group.points)
 
-    points[S.sel.index].z = ground + (kindOf(group) == "ped" and PED_ROOT or 0.0)
+    points[S.sel.index].z = ground + liftOf(group)
     save(group, points, before)
 end
 
@@ -2045,8 +2752,11 @@ local function gizmoInput(data)
     local x, y, z = finite(position and position.x), finite(position and position.y), finite(position and position.z)
 
     if x and y and z then
-        point.x, point.y = x, y
-        point.z = kindOf(group) == "ped" and z + PED_ROOT or z
+        point.x, point.y, point.foot = x, y, nil
+        point.z = rootedOf(group) and z + PED_ROOT or z
+
+        -- Kept on the ground as it slides, where the list keeps its points there.
+        if group.ground then point.z = groundUnder({ x = x, y = y, z = z + 1.0 }) or z end
     end
 
     local heading = finite(data.heading)
@@ -2263,6 +2973,8 @@ local function frame(dt)
     end
 
     gizmoFrame()
+    propsFrame()
+    drawAreas()
     drawPins()
 
     if now() - S.keptAt > KEEP_MS then
@@ -2285,6 +2997,7 @@ local function teardown()
     if not S then return end
 
     destroyGhost()
+    dropProps()
 
     if S.cam then
         RenderScriptCams(false, true, 350, true, true)
@@ -2389,7 +3102,7 @@ local function openEditor(focus, from)
         traffic = payload.traffic ~= false,
         me = GetPlayerServerId(PlayerId()),
         from = type(from) == "string" and from or nil,
-        hidden = {}, conflicts = {}, conflictCount = {}, conflictWith = {}, history = {}, future = {}, queue = {}, changes = 0,
+        hidden = {}, props = {}, feet = {}, conflicts = {}, conflictCount = {}, conflictWith = {}, history = {}, future = {}, queue = {}, changes = 0,
         tool = "select", speed = SPEED_START, ghostHeading = 0.0, snap = false,
         pos = { x = here.x, y = here.y, z = here.z + 8.0 }, yaw = GetEntityHeading(ped), pitch = -30.0,
         vel = { x = 0.0, y = 0.0, z = 0.0 },
