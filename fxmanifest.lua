@@ -5,8 +5,9 @@ lua54 'yes'
 name 'gg_lib'
 author 'GG Studio'
 license 'LGPL-3.0-or-later'
-version '1.3.0'
+version '1.3.1'
 provide 'gg_lib-1.3.0-or-newer'
+provide 'gg_lib-1.3.1-or-newer'
 description 'GG Studio | Import-based library: bridge, gg.* modules, /ggsettings | Discord: https://discord.gg/DqMXJzATph'
 
 ui_page "web/dist/index.html"

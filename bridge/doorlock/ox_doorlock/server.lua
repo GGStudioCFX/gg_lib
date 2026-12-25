@@ -197,7 +197,9 @@ local function groupsOf(value)
 
     local out, any = {}, false
 
-    for key, grade in pairs(value) do
+    for name, rank in pairs(value) do
+        local key, grade = name, rank -- Lua 5.5 (Enhanced) refuses writes to a loop's own variable
+
         if type(key) == "number" and type(grade) == "string" then key, grade = grade, 0 end
 
         if type(key) == "string" and key ~= "" then

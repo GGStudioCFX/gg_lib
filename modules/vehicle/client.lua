@@ -192,8 +192,8 @@ end
 
 -- An extra that changes state makes GTA repair the car, so extras go first and only where they differ.
 local function applyExtras(vehicle, extras)
-    for id, state in pairs(extras) do
-        id = tonumber(id)
+    for key, state in pairs(extras) do
+        local id = tonumber(key) -- Lua 5.5 (Enhanced) refuses writes to a loop's own variable
 
         if id and DoesExtraExist(vehicle, id) then
             local on = state == 0 or state == true
@@ -317,8 +317,8 @@ local function applyDamage(vehicle, props)
     end
 
     if type(props.tyres) == "table" then
-        for index, state in pairs(props.tyres) do
-            index, state = tonumber(index), tonumber(state)
+        for key, value in pairs(props.tyres) do
+            local index, state = tonumber(key), tonumber(value)
 
             if index and state == 3 then
                 BreakOffVehicleWheel(vehicle, index, false, true, true, false)

@@ -2,8 +2,8 @@
 -- hands its keys over at a desk. Those go through this resource's server, with
 -- the plain request kept for a car the server will not vouch for.
 local GRANT   = GetCurrentResourceName() .. ":gg_keys"
--- The server waits up to 3 s for its own copy of a new car's plate first (bridge/keys/server.lua).
-local WAIT_MS = { add = 8000, remove = 2000 }
+-- The server waits up to 6 s for its own copy of a new car's plate first (bridge/keys/server.lua).
+local WAIT_MS = { add = 10000, remove = 2000 }
 
 -- `keys` names the key script the server gives the key from (bridge/keys/server.lua).
 local function viaServer(keys, action, veh, fallback)
@@ -231,22 +231,25 @@ end
 
 local function platePending(veh)
     local want = lookPlate(veh)
+    local here = plateText(GetVehicleNumberPlateText(veh))
 
-    return want ~= nil and plated[veh] ~= want and plateText(GetVehicleNumberPlateText(veh)) ~= want
+    if not want then return here == "" end
+
+    return plated[veh] ~= want and here ~= want
 end
 
 -- False only when the car is gone; a plate that never lands still gets its key after the wait.
 local function plateReady(veh)
-    local want = lookPlate(veh)
-
-    if not want or plated[veh] == want then return true end
-
     local deadline = GetGameTimer() + PLATE_WAIT_MS
 
-    while DoesEntityExist(veh) and plateText(GetVehicleNumberPlateText(veh)) ~= want and GetGameTimer() < deadline do
+    while DoesEntityExist(veh) and platePending(veh) and GetGameTimer() < deadline do
         Wait(100)
     end
 
+    local want = DoesEntityExist(veh) and lookPlate(veh)
+
+    if not want or platePending(veh) then return DoesEntityExist(veh) end
+    if plated[veh] == want then return true end
     if platedCount >= 256 then plated, platedCount = {}, 0 end
 
     plated[veh] = want

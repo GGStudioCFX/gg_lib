@@ -1,5 +1,6 @@
 
-if not _VERSION:find("5.4") then
+-- FiveM Enhanced runs Lua 5.5 ("LuaGLM 5.5").
+if not (_VERSION:find("5.4", 1, true) or _VERSION:find("5.5", 1, true)) then
     error("gg_lib requires Lua 5.4. Add `lua54 'yes'` to your fxmanifest.lua")
 end
 
